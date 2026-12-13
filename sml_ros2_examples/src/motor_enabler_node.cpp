@@ -28,11 +28,6 @@ namespace
 using namespace std::chrono_literals;
 using std_srvs::srv::SetBool;
 
-std::chrono::nanoseconds seconds(double value)
-{
-  return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>{value});
-}
-
 // Calls the motor driver's `motor_driver/enable` service and implements the
 // machine's ports.
 class MotorEnablerNode : public rclcpp::Node, public motor_enabler::Ports
@@ -40,7 +35,7 @@ class MotorEnablerNode : public rclcpp::Node, public motor_enabler::Ports
 public:
   MotorEnablerNode()
   : Node{"motor_enabler"},
-    call_timeout_{seconds(declare_parameter("call_timeout", 1.0))},
+    call_timeout_{declare_parameter("call_timeout", 1.0)},
     machine_{*this, *this},
     enable_{
       machine_, *this, "motor_driver/enable",
@@ -63,7 +58,7 @@ public:
         })}
   {
     machine_.timeout<motor_enabler::Failed, motor_enabler::Retry>(
-      seconds(declare_parameter("retry_delay", 2.0)));
+      std::chrono::duration<double>{declare_parameter("retry_delay", 2.0)});
     sml_ros2::publish_status(machine_, *this, "~/state", 1s);
     sml_ros2::serve_description(machine_, *this);
     machine_.start();
@@ -75,7 +70,7 @@ public:
   }
 
 private:
-  std::chrono::nanoseconds call_timeout_;
+  std::chrono::duration<double> call_timeout_;
   sml_ros2::Machine<motor_enabler::MotorEnabler, motor_enabler::Ports> machine_;
   sml_ros2::ServiceTrigger<SetBool> enable_;
 };

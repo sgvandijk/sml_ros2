@@ -32,11 +32,6 @@ using namespace std::chrono_literals;
 using nav2_msgs::action::DockRobot;
 using std_msgs::msg::Bool;
 
-std::chrono::nanoseconds seconds(double value)
-{
-  return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>{value});
-}
-
 DockRobot::Result result(bool success, std::uint16_t error_code = DockRobot::Result::NONE)
 {
   return DockRobot::Result{}.set__success(success).set__error_code(error_code);
@@ -68,7 +63,7 @@ public:
         return docking::ChargingStopped{};
       });
     machine_.timeout<docking::Docking, docking::DockingTimedOut>(
-      seconds(declare_parameter("docking_timeout", 30.0)));
+      std::chrono::duration<double>{declare_parameter("docking_timeout", 30.0)});
     machine_.on_enter<docking::Docking>([this] { docking_since_ = now(); });
     machine_.while_in<docking::Docking>(500ms, [this] { publish_progress(); });
     sml_ros2::publish_status(machine_, *this, "~/state", 1s);

@@ -31,11 +31,6 @@ using namespace std::chrono_literals;
 using nav2_msgs::action::DockRobot;
 using sensor_msgs::msg::BatteryState;
 
-std::chrono::nanoseconds seconds(double value)
-{
-  return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>{value});
-}
-
 char const * describe(sml_ros2::ActionFailureReason reason)
 {
   switch (reason) {
@@ -65,7 +60,7 @@ public:
       declare_parameter("full_level", 0.95),
     },
     dock_id_{declare_parameter("dock_id", "home_dock")},
-    docking_deadline_{seconds(declare_parameter("docking_deadline", 60.0))},
+    docking_deadline_{declare_parameter("docking_deadline", 60.0)},
     machine_{*this, *this},
     dock_{
       machine_, *this, "dock_robot",
@@ -100,7 +95,7 @@ public:
 private:
   battery_manager::Context context_;
   std::string dock_id_;
-  std::chrono::nanoseconds docking_deadline_;
+  std::chrono::duration<double> docking_deadline_;
   sml_ros2::Machine<battery_manager::BatteryManager, battery_manager::Ports> machine_;
   sml_ros2::ActionTrigger<DockRobot> dock_;
 };

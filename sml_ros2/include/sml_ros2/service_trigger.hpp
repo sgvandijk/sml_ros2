@@ -110,7 +110,7 @@ public:
   // Sends the request, replacing any call still in flight. Without a server
   // ready, it fails as Unavailable. With a timeout, it fails as TimedOut if no
   // response arrives in time.
-  void call(Request request, std::optional<std::chrono::nanoseconds> timeout = std::nullopt)
+  void call(Request request, std::optional<std::chrono::duration<double>> timeout = std::nullopt)
   {
     if (auto const core = core_.lock()) {
       core->call(std::move(request), timeout);
@@ -141,7 +141,7 @@ private:
     {
     }
 
-    void call(Request request, std::optional<std::chrono::nanoseconds> timeout)
+    void call(Request request, std::optional<std::chrono::duration<double>> timeout)
     {
       auto const lock = std::lock_guard{mutex};
       forget_current();

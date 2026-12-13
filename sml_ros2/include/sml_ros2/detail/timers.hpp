@@ -45,14 +45,15 @@ public:
 
   // Every `period` of the node's clock, so it follows simulated time
   rclcpp::TimerBase::SharedPtr every(
-    std::chrono::nanoseconds period, std::function<void()> fn) const
+    std::chrono::duration<double> period, std::function<void()> fn) const
   {
     return rclcpp::create_timer(
-      node_base_, node_timers_, clock_, rclcpp::Duration{period}, std::move(fn), group_);
+      node_base_, node_timers_, clock_, to_ros(period), std::move(fn), group_);
   }
 
   // Once, after `delay` of the node's clock
-  rclcpp::TimerBase::SharedPtr after(std::chrono::nanoseconds delay, std::function<void()> fn) const
+  rclcpp::TimerBase::SharedPtr after(
+    std::chrono::duration<double> delay, std::function<void()> fn) const
   {
     return once(clock_, delay, std::move(fn));
   }
@@ -60,20 +61,26 @@ public:
   // Once, as soon as the executor gets to it
   rclcpp::TimerBase::SharedPtr soon(std::function<void()> fn) const
   {
-    return once(steady_clock_, std::chrono::nanoseconds{0}, std::move(fn));
+    return once(steady_clock_, std::chrono::duration<double>{0}, std::move(fn));
   }
 
 private:
   rclcpp::TimerBase::SharedPtr once(
-    rclcpp::Clock::SharedPtr clock, std::chrono::nanoseconds delay, std::function<void()> fn) const
+    rclcpp::Clock::SharedPtr clock, std::chrono::duration<double> delay,
+    std::function<void()> fn) const
   {
     return rclcpp::create_timer(
-      node_base_, node_timers_, std::move(clock), rclcpp::Duration{delay},
+      node_base_, node_timers_, std::move(clock), to_ros(delay),
       [fn = std::move(fn)](rclcpp::TimerBase & timer) {
         timer.cancel();
         fn();
       },
       group_);
+  }
+
+  static rclcpp::Duration to_ros(std::chrono::duration<double> duration)
+  {
+    return rclcpp::Duration{std::chrono::duration_cast<std::chrono::nanoseconds>(duration)};
   }
 
   rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node_base_;

@@ -122,7 +122,7 @@ void bind_service(
 
 // Sends Tick every period of the node's clock, so it follows simulated time
 template <class Machine, class Node>
-void bind_timer(Machine & machine, Node & node, std::chrono::nanoseconds period)
+void bind_timer(Machine & machine, Node & node, std::chrono::duration<double> period)
 {
   detail::MachineAccess::own(
     machine, node.create_timer(

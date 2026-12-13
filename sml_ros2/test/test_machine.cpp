@@ -174,6 +174,16 @@ TEST_F(MachineTest, TimeoutSendsItsEventOnce)
   EXPECT_EQ(context_.pings, 1);
 }
 
+TEST_F(MachineTest, TakesDurationsAsFractionalSeconds)
+{
+  machine_.timeout<Idle, Go>(std::chrono::duration<double>{0.02});
+  machine_.start();
+
+  spin_until([this] { return machine_.is<Moving>(); });
+
+  EXPECT_TRUE(machine_.is<Moving>());
+}
+
 TEST_F(MachineTest, TimeoutIsCancelledWhenTheStateIsLeft)
 {
   machine_.timeout<Idle, Ping>(30ms);

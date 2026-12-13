@@ -161,9 +161,11 @@ public:
   // including on start()
   void on_states_changed(std::function<void()> fn) { on_states_changed_.push_back(std::move(fn)); }
 
-  // Calls fn every period while State is active, first after one period
+  // Calls fn every period while State is active, first after one period.
+  // Durations are in seconds, so both `500ms` and
+  // `std::chrono::duration<double>{0.5}` work.
   template <class State>
-  void while_in(std::chrono::nanoseconds period, std::function<void()> fn)
+  void while_in(std::chrono::duration<double> period, std::function<void()> fn)
   {
     hooks_[typeid(State)].timers.push_back(
       [this, period, fn = std::move(fn)] { return timers_.every(period, fn); });
@@ -171,7 +173,7 @@ public:
 
   // Sends Event once State has been active for `after`
   template <class State, class Event = Timeout<State>>
-  void timeout(std::chrono::nanoseconds after)
+  void timeout(std::chrono::duration<double> after)
   {
     hooks_[typeid(State)].timers.push_back(
       [this, after] { return timers_.after(after, [this] { process_event(Event{}); }); });

@@ -133,7 +133,7 @@ public:
   // Sends the goal, cancelling any goal still running. Without a server
   // ready, it fails as Unavailable. With a deadline, the goal is cancelled and
   // fails as TimedOut if no result arrives in time.
-  void send(Goal goal, std::optional<std::chrono::nanoseconds> deadline = std::nullopt)
+  void send(Goal goal, std::optional<std::chrono::duration<double>> deadline = std::nullopt)
   {
     if (auto const core = core_.lock()) {
       core->send(std::move(goal), deadline);
@@ -167,7 +167,7 @@ private:
     {
     }
 
-    void send(Goal goal, std::optional<std::chrono::nanoseconds> deadline)
+    void send(Goal goal, std::optional<std::chrono::duration<double>> deadline)
     {
       auto const lock = std::lock_guard{mutex};
       abandon_current();

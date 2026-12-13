@@ -35,7 +35,7 @@ namespace sml_ros2
 // late joiners see them too
 template <class Machine, class Node>
 void publish_status(
-  Machine & machine, Node & node, std::string const & topic, std::chrono::nanoseconds period)
+  Machine & machine, Node & node, std::string const & topic, std::chrono::duration<double> period)
 {
   using Status = sml_ros2_interfaces::msg::StateMachineStatus;
   auto const publisher = node.template create_publisher<Status>(topic, rclcpp::QoS{10});
