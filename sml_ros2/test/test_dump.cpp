@@ -174,4 +174,65 @@ TEST(PlantUml, SeparatesParallelRegionsInsideAStateNamedAfterTheTable)
     "}\n"
     "@enduml\n");
 }
+struct Loading
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Parked> + event<Go> = state<Driving>
+    );
+    // clang-format on
+  }
+};
+
+struct Unloading
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Parked> + event<Stop> = state<Driving>
+    );
+    // clang-format on
+  }
+};
+
+struct Delivery
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Loading> + event<Arrived> = state<Unloading>
+    );
+    // clang-format on
+  }
+};
+
+TEST(PlantUml, MarksTheInitialStateOfEveryCompositeEvenWhenTheyShareItsType)
+{
+  auto const uml = sml_ros2::plantuml<Delivery>();
+
+  EXPECT_EQ(
+    uml,
+    "@startuml\n"
+    "[*] --> Loading\n"
+    "state Loading {\n"
+    "  [*] --> Parked\n"
+    "  Parked --> Driving : Go\n"
+    "}\n"
+    "state Unloading {\n"
+    "  [*] --> Parked\n"
+    "  Parked --> Driving : Stop\n"
+    "}\n"
+    "Loading --> Unloading : Arrived\n"
+    "@enduml\n");
+}
 }  // namespace

@@ -164,6 +164,11 @@ private:
       if (&region != &regions.front()) {
         add(depth, "--");
       }
+      auto const initial =
+        std::find_if(region.begin(), region.end(), [](Row const & row) { return row.initial; });
+      if (initial != region.end()) {
+        add(depth, std::string{initial->history ? "[H]" : "[*]"} + " --> " + initial->src);
+      }
       for (auto const & row : region) {
         write_row(row, depth);
       }
@@ -172,9 +177,6 @@ private:
 
   void write_row(Row const & row, int depth)
   {
-    if (row.initial) {
-      add_once(depth, std::string{row.history ? "[H]" : "[*]"} + " --> " + row.src);
-    }
     row.write_composites(depth);
     if (row.dst.empty()) {
       add(depth, row.src + " : " + row.label);
@@ -246,15 +248,6 @@ private:
   void add(int depth, std::string const & line)
   {
     lines_.push_back(std::string(2 * depth, ' ') + line);
-  }
-
-  // A state's initial marker is implied by each of its rows
-  void add_once(int depth, std::string const & line)
-  {
-    auto const indented = std::string(2 * depth, ' ') + line;
-    if (std::find(lines_.begin(), lines_.end(), indented) == lines_.end()) {
-      lines_.push_back(indented);
-    }
   }
 
   std::vector<std::string> lines_;
