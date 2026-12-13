@@ -66,6 +66,15 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_action_server test/test_action_server.cpp)
   target_link_libraries(test_action_server sml_ros2 ${example_interfaces_TARGETS})
+
+  ament_add_gtest(test_testing test/test_testing.cpp)
+  target_link_libraries(test_testing sml_ros2)
+
+  ament_add_gtest(test_fake_servers test/test_fake_servers.cpp)
+  target_link_libraries(test_fake_servers sml_ros2 ${example_interfaces_TARGETS} ${std_srvs_TARGETS})
+
+  ament_add_gtest(test_sml_assumptions test/test_sml_assumptions.cpp)
+  target_link_libraries(test_sml_assumptions boost_sml_vendor::boost_sml_vendor)
 endif()
 
 ament_export_include_directories(
