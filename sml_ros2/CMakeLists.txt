@@ -1,0 +1,73 @@
+cmake_minimum_required(VERSION 3.10)
+project(sml_ros2)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# find dependencies
+find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_ros REQUIRED)
+find_package(boost_sml_vendor REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
+find_package(sml_ros2_interfaces REQUIRED)
+
+add_library(sml_ros2 INTERFACE)
+add_library(sml_ros2::sml_ros2 ALIAS sml_ros2)
+target_compile_features(sml_ros2 INTERFACE cxx_std_17)
+target_include_directories(sml_ros2 INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(sml_ros2 INTERFACE
+  boost_sml_vendor::boost_sml_vendor
+  rclcpp::rclcpp rclcpp_lifecycle::rclcpp_lifecycle
+  ${sml_ros2_interfaces_TARGETS})
+
+install(
+  DIRECTORY include/
+  DESTINATION include/${PROJECT_NAME}
+)
+install(
+  TARGETS sml_ros2
+  EXPORT export_${PROJECT_NAME}
+)
+
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  set(ament_cmake_uncrustify_FOUND TRUE)
+  ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_logger test/test_logger.cpp)
+  target_link_libraries(test_logger sml_ros2)
+
+  find_package(std_msgs REQUIRED)
+  find_package(std_srvs REQUIRED)
+  ament_add_gtest(test_inputs test/test_inputs.cpp)
+  target_link_libraries(test_inputs sml_ros2 ${std_msgs_TARGETS} ${std_srvs_TARGETS})
+
+  ament_add_gtest(test_machine test/test_machine.cpp)
+  target_link_libraries(test_machine sml_ros2)
+
+  ament_add_gtest(test_dump test/test_dump.cpp)
+  target_link_libraries(test_dump sml_ros2)
+
+  ament_add_gtest(test_introspection test/test_introspection.cpp)
+  target_link_libraries(test_introspection sml_ros2)
+endif()
+
+ament_export_include_directories(
+  "include/${PROJECT_NAME}"
+)
+ament_export_dependencies(
+  boost_sml_vendor
+  rclcpp
+  rclcpp_lifecycle
+  sml_ros2_interfaces
+)
+ament_export_targets(
+  export_${PROJECT_NAME}
+)
+
+ament_package()

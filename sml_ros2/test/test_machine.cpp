@@ -1,0 +1,227 @@
+// Copyright 2026 Sander van Dijk
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "boost/sml.hpp"
+#include "rclcpp/rclcpp.hpp"
+#include "sml_ros2/events.hpp"
+#include "sml_ros2/inputs.hpp"
+#include "sml_ros2/machine.hpp"
+#include "test_fsm.hpp"
+
+namespace
+{
+using namespace std::chrono_literals;
+using namespace test_fsm;  // NOLINT(build/namespaces)
+
+using Machine = sml_ros2::Machine<Fsm, Context>;
+
+class MachineTest : public ::testing::Test
+{
+protected:
+  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
+  static void TearDownTestSuite() { rclcpp::shutdown(); }
+
+  void SetUp() override { executor_.add_node(node_); }
+
+  void spin_for(std::chrono::milliseconds duration)
+  {
+    spin_until([] { return false; }, duration);
+  }
+
+  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
+  {
+    auto const deadline = std::chrono::steady_clock::now() + limit;
+    while (!done() && std::chrono::steady_clock::now() < deadline) {
+      executor_.spin_some(5ms);
+    }
+  }
+
+  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("machine_test");
+  rclcpp::executors::SingleThreadedExecutor executor_;
+  Context context_;
+  Machine machine_{*node_, context_};
+  std::vector<std::string> log_;
+};
+
+TEST_F(MachineTest, EntersTheInitialStateOnStartNotOnConstruction)
+{
+  auto const active_before_start = machine_.active_states();
+  auto const entries_before_start = context_.idle_entries;
+
+  machine_.start();
+
+  EXPECT_TRUE(active_before_start.empty());
+  EXPECT_EQ(entries_before_start, 0);
+  EXPECT_TRUE(machine_.is<Idle>());
+  EXPECT_EQ(context_.idle_entries, 1);
+}
+
+TEST_F(MachineTest, DropsEventsUntilStarted)
+{
+  auto const handled = machine_.process_event(Go{});
+
+  EXPECT_FALSE(handled);
+}
+
+TEST_F(MachineTest, RestartingAfterPauseDoesNotReenterTheInitialState)
+{
+  machine_.start();
+  machine_.process_event(Go{});
+  machine_.pause();
+
+  machine_.start();
+
+  EXPECT_TRUE(machine_.is<Driving>());
+  EXPECT_EQ(context_.idle_entries, 1);
+}
+
+TEST_F(MachineTest, ReturnsWhetherATransitionHandledTheEvent)
+{
+  machine_.start();
+
+  auto const unhandled = machine_.process_event(Stop{});
+  auto const handled = machine_.process_event(Go{});
+
+  EXPECT_FALSE(unhandled);
+  EXPECT_TRUE(handled);
+}
+
+TEST_F(MachineTest, PassesDependenciesToActions)
+{
+  machine_.start();
+
+  machine_.process_event(Ping{});
+
+  EXPECT_EQ(context_.pings, 1);
+}
+
+TEST_F(MachineTest, ReportsNestedStatesOuterFirst)
+{
+  machine_.start();
+
+  machine_.process_event(Go{});
+
+  EXPECT_EQ(machine_.active_states(), (std::vector<std::string>{"Moving", "Driving"}));
+  EXPECT_TRUE(machine_.is<Moving>());
+  EXPECT_TRUE(machine_.is<Driving>());
+  EXPECT_FALSE(machine_.is<Idle>());
+}
+
+TEST_F(MachineTest, StartRunsEnterHooksOfTheInitialState)
+{
+  machine_.on_enter<Idle>([this] { log_.push_back("enter Idle"); });
+
+  machine_.start();
+
+  EXPECT_EQ(log_, (std::vector<std::string>{"enter Idle"}));
+}
+
+TEST_F(MachineTest, RunsExitHooksInnermostFirstThenEnterHooksOutermostFirst)
+{
+  machine_.on_exit<Idle>([this] { log_.push_back("exit Idle"); });
+  machine_.on_enter<Moving>([this] { log_.push_back("enter Moving"); });
+  machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });
+  machine_.on_exit<Driving>([this] { log_.push_back("exit Driving"); });
+  machine_.on_exit<Moving>([this] { log_.push_back("exit Moving"); });
+  machine_.start();
+
+  machine_.process_event(Go{});
+  machine_.process_event(Stop{});
+
+  EXPECT_EQ(
+    log_, (std::vector<std::string>{
+            "exit Idle", "enter Moving", "enter Driving", "exit Driving", "exit Moving"}));
+}
+
+TEST_F(MachineTest, SelfTransitionRunsNoHooks)
+{
+  machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });
+  machine_.on_exit<Driving>([this] { log_.push_back("exit Driving"); });
+  machine_.start();
+  machine_.process_event(Go{});
+  log_.clear();
+
+  auto const handled = machine_.process_event(Again{});
+
+  EXPECT_TRUE(handled);
+  EXPECT_TRUE(log_.empty());
+}
+
+TEST_F(MachineTest, WhileInRunsPeriodicallyOnlyWhileTheStateIsActive)
+{
+  auto calls = 0;
+  machine_.while_in<Idle>(10ms, [&calls] { ++calls; });
+  machine_.start();
+  spin_until([&calls] { return calls >= 2; });
+  ASSERT_GE(calls, 2);
+
+  machine_.process_event(Go{});
+  calls = 0;
+  spin_for(50ms);
+
+  EXPECT_EQ(calls, 0);
+}
+
+TEST_F(MachineTest, TimeoutSendsItsEventOnce)
+{
+  machine_.timeout<Idle, Ping>(10ms);
+
+  machine_.start();
+  spin_for(100ms);
+
+  EXPECT_EQ(context_.pings, 1);
+}
+
+TEST_F(MachineTest, TimeoutIsCancelledWhenTheStateIsLeft)
+{
+  machine_.timeout<Idle, Ping>(30ms);
+  machine_.start();
+
+  machine_.process_event(Go{});
+  spin_for(100ms);
+
+  EXPECT_EQ(context_.pings, 0);
+}
+
+TEST_F(MachineTest, PauseDropsEventsAndStopsStateTimers)
+{
+  machine_.timeout<Idle, Ping>(30ms);
+  machine_.start();
+
+  machine_.pause();
+  auto const handled = machine_.process_event(Go{});
+  spin_for(100ms);
+
+  EXPECT_FALSE(handled);
+  EXPECT_EQ(context_.pings, 0);
+}
+
+TEST_F(MachineTest, KeepsBoundInputsAlive)
+{
+  sml_ros2::bind_timer(machine_, *node_, 10ms);
+  machine_.start();
+
+  spin_until([this] { return context_.ticks > 0; });
+
+  EXPECT_GT(context_.ticks, 0);
+}
+}  // namespace

@@ -1,0 +1,60 @@
+// Copyright 2026 Sander van Dijk
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef FAKE_MACHINE_HPP_
+#define FAKE_MACHINE_HPP_
+
+#include <any>
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include "rclcpp/callback_group.hpp"
+
+namespace test_fakes
+{
+// Stands in for sml_ros2::Machine: records the events it is sent and keeps
+// the entities it is given
+class FakeMachine
+{
+public:
+  explicit FakeMachine(rclcpp::CallbackGroup::SharedPtr group) : group_{std::move(group)} {}
+
+  template <class Event>
+  bool process_event(Event const & event)
+  {
+    events.emplace_back(event);
+    if (react) {
+      react(events.back());
+    }
+    return accepts;
+  }
+
+  rclcpp::CallbackGroup::SharedPtr callback_group() const { return group_; }
+
+  void own(std::shared_ptr<void> entity) { entities.push_back(std::move(entity)); }
+
+  std::vector<std::any> events;
+  std::vector<std::shared_ptr<void>> entities;
+  bool accepts = true;
+  // Runs for every event, as a table action would
+  std::function<void(std::any const &)> react;
+
+private:
+  rclcpp::CallbackGroup::SharedPtr group_;
+};
+}  // namespace test_fakes
+
+#endif  // FAKE_MACHINE_HPP_

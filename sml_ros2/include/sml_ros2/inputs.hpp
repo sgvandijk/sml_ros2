@@ -1,0 +1,144 @@
+// Copyright 2026 Sander van Dijk
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef SML_ROS2__INPUTS_HPP_
+#define SML_ROS2__INPUTS_HPP_
+
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+#include "rclcpp/qos.hpp"
+#include "rclcpp/service.hpp"
+#include "rclcpp/subscription.hpp"
+#include "rclcpp/subscription_options.hpp"
+#include "rclcpp/timer.hpp"
+#include "sml_ros2/events.hpp"
+#include "sml_ros2/machine.hpp"
+
+// Functions that turn ROS inputs into state machine events.
+//
+// `Machine` is a sml_ros2::Machine, or a stand-in with the same
+// `process_event`, `callback_group` and `own`. `Node` is rclcpp::Node
+// or rclcpp_lifecycle::LifecycleNode.
+//
+// A mapper turns an input into what is sent to the machine:
+// - an event: always sent;
+// - std::optional<Event>: sent unless empty;
+// - std::variant<Events...>: the alternative it holds is sent;
+// - nothing (void): nothing is sent, for mappers that only log or present.
+//
+// The machine owns the subscription, service or timer created for it.
+
+namespace sml_ros2
+{
+namespace detail
+{
+template <class Machine, class Event>
+bool dispatch(Machine & machine, Event const & event);
+template <class Machine, class Event>
+bool dispatch(Machine & machine, std::optional<Event> const & event);
+template <class Machine, class... Events>
+bool dispatch(Machine & machine, std::variant<Events...> const & event);
+
+// Calls mapper(args...) and sends what it returns, if anything
+template <class Machine, class Mapper, class... Args>
+bool map_and_dispatch(Machine & machine, Mapper const & mapper, Args const &... args)
+{
+  if constexpr (std::is_void_v<std::invoke_result_t<Mapper const &, Args const &...>>) {
+    mapper(args...);
+    return false;
+  } else {
+    return dispatch(machine, mapper(args...));
+  }
+}
+}  // namespace detail
+
+template <class Msg, class Machine, class Node, class Mapper>
+void bind_subscription(
+  Machine & machine, Node & node, std::string const & topic, rclcpp::QoS const & qos, Mapper mapper)
+{
+  auto options = rclcpp::SubscriptionOptions{};
+  options.callback_group = machine.callback_group();
+  detail::MachineAccess::own(
+    machine, node.template create_subscription<Msg>(
+               topic, qos,
+               [&machine, mapper = std::move(mapper)](Msg const & msg) {
+                 detail::map_and_dispatch(machine, mapper, msg);
+               },
+               options));
+}
+
+// Sends Received<Msg>{msg} for every message
+template <class Msg, class Machine, class Node>
+void bind_subscription(
+  Machine & machine, Node & node, std::string const & topic, rclcpp::QoS const & qos)
+{
+  bind_subscription<Msg>(
+    machine, node, topic, qos, [](Msg const & msg) { return Received<Msg>{msg}; });
+}
+
+// `respond(accepted, response)` fills in the response, where `accepted` is
+// whether the event caused a transition
+template <class Service, class Machine, class Node, class Mapper, class Responder>
+void bind_service(
+  Machine & machine, Node & node, std::string const & name, Mapper mapper, Responder respond)
+{
+  detail::MachineAccess::own(
+    machine, node.template create_service<Service>(
+               name,
+               [&machine, mapper = std::move(mapper), respond = std::move(respond)](
+                 std::shared_ptr<typename Service::Request> const request,
+                 std::shared_ptr<typename Service::Response> response) {
+                 respond(detail::map_and_dispatch(machine, mapper, *request), *response);
+               },
+               rclcpp::ServicesQoS(), machine.callback_group()));
+}
+
+// Sends Tick every period of the node's clock, so it follows simulated time
+template <class Machine, class Node>
+void bind_timer(Machine & machine, Node & node, std::chrono::nanoseconds period)
+{
+  detail::MachineAccess::own(
+    machine, node.create_timer(
+               period, [&machine] { machine.process_event(Tick{}); }, machine.callback_group()));
+}
+
+namespace detail
+{
+template <class Machine, class Event>
+bool dispatch(Machine & machine, Event const & event)
+{
+  return machine.process_event(event);
+}
+
+template <class Machine, class Event>
+bool dispatch(Machine & machine, std::optional<Event> const & event)
+{
+  return event && machine.process_event(*event);
+}
+
+template <class Machine, class... Events>
+bool dispatch(Machine & machine, std::variant<Events...> const & event)
+{
+  return std::visit([&machine](auto const & e) { return machine.process_event(e); }, event);
+}
+}  // namespace detail
+}  // namespace sml_ros2
+
+#endif  // SML_ROS2__INPUTS_HPP_
