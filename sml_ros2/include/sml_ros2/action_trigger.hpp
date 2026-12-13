@@ -24,36 +24,18 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <variant>
 
 #include "rclcpp/timer.hpp"
 #include "rclcpp_action/client.hpp"
 #include "rclcpp_action/create_client.hpp"
 #include "rclcpp_action/exceptions.hpp"
-#include "sml_ros2/detail/one_shot_timers.hpp"
+#include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/machine.hpp"
 
 namespace sml_ros2
 {
-enum class ActionFailureReason
-{
-  Unavailable,
-  Rejected,
-  Aborted,
-  Canceled,  // by someone other than this trigger
-  TimedOut,
-};
-
-template <class Action>
-struct ActionFailure
-{
-  ActionFailureReason reason;
-  // What the server sent with an aborted or canceled goal
-  std::optional<typename Action::Result> result;
-};
-
 namespace detail
 {
 template <class Action>
@@ -62,31 +44,6 @@ struct DefaultActionSucceeded
   ActionSucceeded<Action> operator()(typename Action::Result const & result) const
   {
     return ActionSucceeded<Action>{result};
-  }
-};
-
-template <class Action>
-struct DefaultActionFailure
-{
-  using Event = std::variant<
-    ActionUnavailable<Action>, ActionRejected<Action>, ActionAborted<Action>,
-    ActionCanceled<Action>, ActionTimedOut<Action>>;
-
-  Event operator()(ActionFailure<Action> const & failure) const
-  {
-    switch (failure.reason) {
-      case ActionFailureReason::Unavailable:
-        return ActionUnavailable<Action>{};
-      case ActionFailureReason::Rejected:
-        return ActionRejected<Action>{};
-      case ActionFailureReason::Aborted:
-        return ActionAborted<Action>{failure.result.value_or(typename Action::Result{})};
-      case ActionFailureReason::Canceled:
-        return ActionCanceled<Action>{};
-      case ActionFailureReason::TimedOut:
-        break;
-    }
-    return ActionTimedOut<Action>{};
   }
 };
 
@@ -99,12 +56,11 @@ struct IgnoreFeedback
 // the mappers of inputs return: an event, std::optional<Event>,
 // std::variant<Events...> or nothing. By default:
 // - success sends ActionSucceeded<Action>{result};
-// - a failure sends ActionUnavailable, ActionRejected, ActionAborted{result},
-//   ActionCanceled or ActionTimedOut;
+// - a failure sends ActionFailed<Action>{reason, result};
 // - feedback is ignored.
 template <
   class Action, class OnSucceeded = detail::DefaultActionSucceeded<Action>,
-  class OnFailed = detail::DefaultActionFailure<Action>, class OnFeedback = detail::IgnoreFeedback>
+  class OnFailed = detail::SendAsIs, class OnFeedback = detail::IgnoreFeedback>
 struct ActionEvents
 {
   // `f(Result const &)`
@@ -114,7 +70,7 @@ struct ActionEvents
     return {std::move(f), map_failure, map_feedback};
   }
 
-  // `f(ActionFailure<Action> const &)`
+  // `f(ActionFailed<Action> const &)`
   template <class F>
   ActionEvents<Action, OnSucceeded, F, OnFeedback> on_failed(F f) const
   {
@@ -161,10 +117,10 @@ public:
     core->on_succeeded = [&machine, map = std::move(events.map_success)](Result const & r) {
       detail::map_and_dispatch(machine, map, r);
     };
-    core->on_failure =
-      [&machine, map = std::move(events.map_failure)](ActionFailure<Action> const & failure) {
-        detail::map_and_dispatch(machine, map, failure);
-      };
+    core->on_failure = [&machine,
+                        map = std::move(events.map_failure)](ActionFailed<Action> const & failure) {
+      detail::map_and_dispatch(machine, map, failure);
+    };
     if constexpr (!std::is_same_v<decltype(events.map_feedback), detail::IgnoreFeedback>) {
       core->on_feedback = [&machine, map = std::move(events.map_feedback)](Feedback const & f) {
         detail::map_and_dispatch(machine, map, f);
@@ -175,8 +131,8 @@ public:
   }
 
   // Sends the goal, cancelling any goal still running. Without a server
-  // ready, the failure is Unavailable. With a deadline, the goal is cancelled
-  // and the failure is TimedOut if no result arrives in time.
+  // ready, it fails as Unavailable. With a deadline, the goal is cancelled and
+  // fails as TimedOut if no result arrives in time.
   void send(Goal goal, std::optional<std::chrono::nanoseconds> deadline = std::nullopt)
   {
     if (auto const core = core_.lock()) {
@@ -263,23 +219,15 @@ private:
 
     void forward_feedback(std::uint64_t id, Feedback const & feedback)
     {
-      {
-        auto const lock = std::lock_guard{mutex};
-        if (id != generation) {
-          return;
-        }
+      if (if_current(id, [] {})) {
+        on_feedback(feedback);
       }
-      on_feedback(feedback);
     }
 
     void finish(std::uint64_t id, typename GoalHandle::WrappedResult const & result)
     {
-      {
-        auto const lock = std::lock_guard{mutex};
-        if (id != generation) {
-          return;
-        }
-        end_current();
+      if (!if_current(id, [this] { end_current(); })) {
+        return;
       }
       switch (result.code) {
         case rclcpp_action::ResultCode::SUCCEEDED:
@@ -295,28 +243,31 @@ private:
       on_failure({ActionFailureReason::Aborted, *result.result});
     }
 
-    void fail(std::uint64_t id, ActionFailure<Action> const & failure)
+    void fail(std::uint64_t id, ActionFailed<Action> const & failure)
     {
-      {
-        auto const lock = std::lock_guard{mutex};
-        if (id != generation) {
-          return;
-        }
-        end_current();
+      if (if_current(id, [this] { end_current(); })) {
+        on_failure(failure);
       }
-      on_failure(failure);
     }
 
     void time_out(std::uint64_t id)
     {
-      {
-        auto const lock = std::lock_guard{mutex};
-        if (id != generation) {
-          return;
-        }
-        abandon_current();
+      if (if_current(id, [this] { abandon_current(); })) {
+        on_failure({ActionFailureReason::TimedOut, {}});
       }
-      on_failure({ActionFailureReason::TimedOut, {}});
+    }
+
+    // Runs `then` and returns true if `id` is the current goal, so the
+    // callbacks of earlier goals do nothing
+    template <class Then>
+    bool if_current(std::uint64_t id, Then then)
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (id != generation) {
+        return false;
+      }
+      then();
+      return true;
     }
 
     // Cancels the current goal on the server and makes every outstanding
@@ -348,10 +299,10 @@ private:
       }
     }
 
-    detail::OneShotTimers timers;
+    detail::Timers timers;
     typename Client::SharedPtr client;
     std::function<void(Result const &)> on_succeeded;
-    std::function<void(ActionFailure<Action> const &)> on_failure;
+    std::function<void(ActionFailed<Action> const &)> on_failure;
     std::function<void(Feedback const &)> on_feedback;
 
     std::mutex mutex;

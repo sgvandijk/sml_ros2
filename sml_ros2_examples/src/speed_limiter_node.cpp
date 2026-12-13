@@ -43,7 +43,7 @@ public:
       declare_parameter("slow_speed", 0.3),
     },
     max_speed_publisher_{create_publisher<Float64>("max_speed", rclcpp::QoS{1}.transient_local())},
-    machine_{*this, static_cast<speed_limiter::Ports &>(*this), context_}
+    machine_{*this, *this, context_}
   {
     // Create a subscription and bind it to an event
     sml_ros2::bind_subscription<Range>(

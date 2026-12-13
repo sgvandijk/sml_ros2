@@ -39,7 +39,7 @@ public:
   : Node{"drive_mode"},
     autonomy_publisher_{
       create_publisher<Bool>("autonomy_enabled", rclcpp::QoS{1}.transient_local())},
-    machine_{*this, static_cast<drive_mode::Ports &>(*this)}
+    machine_{*this, *this}
   {
     bind_request("~/engage", drive_mode::Engage{});
     bind_request("~/pause", drive_mode::Pause{});

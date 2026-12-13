@@ -27,7 +27,7 @@
 #include "rclcpp/timer.hpp"
 #include "rclcpp_action/create_server.hpp"
 #include "rclcpp_action/server.hpp"
-#include "sml_ros2/detail/one_shot_timers.hpp"
+#include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/machine.hpp"
@@ -166,19 +166,17 @@ private:
     {
       {
         auto const lock = std::lock_guard{mutex};
-        if (accepting || goal_handle) {
+        if (state != State::Idle) {
           return rclcpp_action::GoalResponse::REJECT;
         }
         // Before the event, as the machine may end the goal while taking it
         ++goal_id;
-        accepting = true;
-        ending = false;
+        state = State::Accepting;
       }
       auto const accepted = on_goal(goal);
       auto const lock = std::lock_guard{mutex};
       if (!accepted) {
-        accepting = false;
-        ending = false;
+        state = State::Idle;
         return rclcpp_action::GoalResponse::REJECT;
       }
       return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
@@ -187,15 +185,17 @@ private:
     void handle_accepted(std::shared_ptr<GoalHandle> handle)
     {
       auto const lock = std::lock_guard{mutex};
-      accepting = false;
       goal_handle = std::move(handle);
+      if (state == State::Accepting) {
+        state = State::Active;
+      }
     }
 
     rclcpp_action::CancelResponse handle_cancel(std::shared_ptr<GoalHandle> const & handle)
     {
       {
         auto const lock = std::lock_guard{mutex};
-        if (handle != goal_handle || ending) {
+        if (handle != goal_handle || state != State::Active) {
           return rclcpp_action::CancelResponse::REJECT;
         }
       }
@@ -203,12 +203,12 @@ private:
                          : rclcpp_action::CancelResponse::REJECT;
     }
 
-    bool has_goal() const { return (accepting || goal_handle) && !ending; }
+    bool has_goal() const { return state == State::Accepting || state == State::Active; }
 
     void publish_feedback(Feedback feedback)
     {
       auto const lock = std::lock_guard{mutex};
-      if (goal_handle && !ending) {
+      if (state == State::Active) {
         goal_handle->publish_feedback(std::make_shared<Feedback>(std::move(feedback)));
       } else {
         RCLCPP_DEBUG(logger, "Dropped feedback: no active goal");
@@ -224,7 +224,7 @@ private:
       if (!has_goal()) {
         return;
       }
-      ending = true;
+      state = State::Ending;
       end_timer = timers.soon([this, id = goal_id, result = std::move(result), outcome] {
         auto const lock = std::lock_guard{mutex};
         if (id != goal_id || !goal_handle) {
@@ -238,11 +238,19 @@ private:
           ((*goal_handle).*outcome)(message);
         }
         goal_handle.reset();
-        ending = false;
+        state = State::Idle;
       });
     }
 
-    detail::OneShotTimers timers;
+    enum class State
+    {
+      Idle,
+      Accepting,  // the goal's event is being processed
+      Active,
+      Ending,  // the machine ended the goal; its result is yet to be sent
+    };
+
+    detail::Timers timers;
     rclcpp::Logger logger;
     typename rclcpp_action::Server<Action>::SharedPtr server;
     std::function<bool(Goal const &)> on_goal;
@@ -250,8 +258,7 @@ private:
 
     mutable std::mutex mutex;
     std::uint64_t goal_id = 0;
-    bool accepting = false;
-    bool ending = false;
+    State state = State::Idle;
     std::shared_ptr<GoalHandle> goal_handle;
     rclcpp::TimerBase::SharedPtr end_timer;
   };

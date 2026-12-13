@@ -35,36 +35,36 @@ protected:
 
 TEST_F(ExpectTransitionsTest, PassesWhenEveryStepReachesItsState)
 {
-  expect_transitions(
-    sm_, {
-           step(Go{}, state<Moving>),
-           step(Stop{}, state<Idle>),
-         });
+  expect_transitions(sm_, step(Go{}, state<Moving>), step(Stop{}, state<Idle>));
 }
 
 TEST_F(ExpectTransitionsTest, MatchesStatesNestedInACompositeState)
 {
-  expect_transitions(sm_, {step(Go{}, state<Driving>)});
+  expect_transitions(sm_, step(Go{}, state<Driving>));
 }
 
 TEST_F(ExpectTransitionsTest, ReportsOnlyTheFirstStepThatEndsInTheWrongState)
 {
   EXPECT_NONFATAL_FAILURE(
     expect_transitions(
-      sm_,
-      {
-        step(Go{}, state<Moving>),
-        step(Ping{}, state<Idle>),
-        step(Stop{}, state<Moving>),
-      }),
+      sm_, step(Go{}, state<Moving>), step(Ping{}, state<Idle>), step(Stop{}, state<Moving>)),
     "Step 2, Ping: expected Idle to be active, but the active states are [Moving, Driving]");
 }
+
+TEST_F(ExpectTransitionsTest, DoesNotRunTheStepsAfterAFailedOne)
+{
+  EXPECT_NONFATAL_FAILURE(
+    expect_transitions(sm_, step(Ping{}, state<Moving>), step(Go{}, state<Moving>)), "Step 1");
+
+  EXPECT_TRUE(sm_.is(state<Idle>));
+}
+
 TEST(ExpectTransitions, ReportsTheActiveStatesOfEveryRegion)
 {
   auto robot = boost::sml::sm<Robot>{};
 
   EXPECT_NONFATAL_FAILURE(
-    expect_transitions(robot, {step(Go{}, state<Idle>)}),
+    expect_transitions(robot, step(Go{}, state<Idle>)),
     "the active states are [Moving, Driving], [BatteryOk]");
 }
 }  // namespace

@@ -66,12 +66,12 @@ public:
     },
     dock_id_{declare_parameter("dock_id", "home_dock")},
     docking_deadline_{seconds(declare_parameter("docking_deadline", 60.0))},
-    machine_{*this, static_cast<battery_manager::Ports &>(*this)},
+    machine_{*this, *this},
     dock_{
       machine_, *this, "dock_robot",
       sml_ros2::ActionEvents<DockRobot>{}
         .on_succeeded([](auto const &) { return battery_manager::DockingSucceeded{}; })
-        .on_failed([this](sml_ros2::ActionFailure<DockRobot> const & failure) {
+        .on_failed([this](sml_ros2::ActionFailed<DockRobot> const & failure) {
           RCLCPP_WARN(get_logger(), "Not docked: %s", describe(failure.reason));
           return battery_manager::DockingFailed{};
         })

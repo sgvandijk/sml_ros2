@@ -41,7 +41,7 @@ public:
   MotorEnablerNode()
   : Node{"motor_enabler"},
     call_timeout_{seconds(declare_parameter("call_timeout", 1.0))},
-    machine_{*this, static_cast<motor_enabler::Ports &>(*this)},
+    machine_{*this, *this},
     enable_{
       machine_, *this, "motor_driver/enable",
       sml_ros2::ServiceEvents<SetBool>{}
@@ -54,10 +54,11 @@ public:
             RCLCPP_WARN(get_logger(), "Motor driver refused: %s", response.message.c_str());
             return motor_enabler::EnableFailed{};
           })
-        .on_failed([this](sml_ros2::ServiceFailure failure) {
+        .on_failed([this](sml_ros2::ServiceFailed<SetBool> const & failure) {
           RCLCPP_WARN(
             get_logger(), "Motor driver %s",
-            failure == sml_ros2::ServiceFailure::Unavailable ? "not available" : "did not answer");
+            failure.reason == sml_ros2::ServiceFailureReason::Unavailable ? "not available"
+                                                                          : "did not answer");
           return motor_enabler::EnableFailed{};
         })}
   {

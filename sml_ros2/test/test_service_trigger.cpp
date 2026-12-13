@@ -23,6 +23,7 @@
 
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/service_trigger.hpp"
 #include "std_srvs/srv/set_bool.hpp"
@@ -34,27 +35,9 @@ using SetBool = std_srvs::srv::SetBool;
 
 SetBool::Request request(bool data) { return SetBool::Request{}.set__data(data); }
 
-class ServiceTriggerTest : public ::testing::Test
+class ServiceTriggerTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
-  void SetUp() override { executor_.add_node(node_); }
-
-  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
-  {
-    auto const deadline = std::chrono::steady_clock::now() + limit;
-    while (!done() && std::chrono::steady_clock::now() < deadline) {
-      executor_.spin_some(5ms);
-    }
-  }
-
-  void spin_for(std::chrono::milliseconds duration)
-  {
-    spin_until([] { return false; }, duration);
-  }
-
   // A server that answers at once, echoing the request in the message
   void serve_immediately()
   {
@@ -86,8 +69,6 @@ protected:
     server_->send_response(header, response);
   }
 
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("service_trigger_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   test_fakes::FakeMachine machine_{
     node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
   rclcpp::Service<SetBool>::SharedPtr server_;
@@ -139,7 +120,9 @@ TEST_F(ServiceTriggerTest, KeepsTheDefaultFailureEventsWhenOnlyTheResponseIsMapp
   spin_until([this] { return !machine_.events.empty(); });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ServiceUnavailable<SetBool>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ServiceFailed<SetBool> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ServiceFailureReason::Unavailable);
 }
 
 TEST_F(ServiceTriggerTest, ReportsAMissingServerFromTheExecutorNotDuringTheCall)
@@ -152,7 +135,9 @@ TEST_F(ServiceTriggerTest, ReportsAMissingServerFromTheExecutorNotDuringTheCall)
 
   EXPECT_EQ(events_during_call, 0U);
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ServiceUnavailable<SetBool>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ServiceFailed<SetBool> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ServiceFailureReason::Unavailable);
 }
 
 TEST_F(ServiceTriggerTest, ReportsATimeoutWhenNoResponseArrivesInTime)
@@ -165,7 +150,9 @@ TEST_F(ServiceTriggerTest, ReportsATimeoutWhenNoResponseArrivesInTime)
   spin_until([this] { return !machine_.events.empty(); });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ServiceTimedOut<SetBool>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ServiceFailed<SetBool> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ServiceFailureReason::TimedOut);
 }
 
 TEST_F(ServiceTriggerTest, DropsTheResponseOfAReplacedCall)

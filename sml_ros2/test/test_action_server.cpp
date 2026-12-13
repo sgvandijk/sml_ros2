@@ -25,6 +25,7 @@
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/action_server.hpp"
 #include "sml_ros2/events.hpp"
 
@@ -49,24 +50,13 @@ struct Outcome
   Client::GoalHandle::SharedPtr handle;
 };
 
-class ActionServerTest : public ::testing::Test
+class ActionServerTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
   void SetUp() override
   {
-    executor_.add_node(node_);
+    RosTest::SetUp();
     spin_until([this] { return client_->action_server_is_ready(); });
-  }
-
-  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
-  {
-    auto const deadline = std::chrono::steady_clock::now() + limit;
-    while (!done() && std::chrono::steady_clock::now() < deadline) {
-      executor_.spin_some(5ms);
-    }
   }
 
   // Sends a goal and waits until the server has answered it
@@ -92,8 +82,6 @@ protected:
     return outcome;
   }
 
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("action_server_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   test_fakes::FakeMachine machine_{
     node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
   sml_ros2::ActionServer<Fibonacci> server_{machine_, *node_, "fibonacci"};

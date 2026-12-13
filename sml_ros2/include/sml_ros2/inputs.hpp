@@ -56,6 +56,16 @@ bool dispatch(Machine & machine, std::optional<Event> const & event);
 template <class Machine, class... Events>
 bool dispatch(Machine & machine, std::variant<Events...> const & event);
 
+// Mapper that sends what it is given
+struct SendAsIs
+{
+  template <class Event>
+  Event const & operator()(Event const & event) const
+  {
+    return event;
+  }
+};
+
 // Calls mapper(args...) and sends what it returns, if anything
 template <class Machine, class Mapper, class... Args>
 bool map_and_dispatch(Machine & machine, Mapper const & mapper, Args const &... args)

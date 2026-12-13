@@ -23,6 +23,7 @@
 
 #include "boost/sml.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/machine.hpp"
@@ -36,29 +37,9 @@ using namespace test_fsm;  // NOLINT(build/namespaces)
 using Machine = sml_ros2::Machine<Fsm, Context>;
 using Paths = std::vector<std::vector<std::string>>;
 
-class MachineTest : public ::testing::Test
+class MachineTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
-  void SetUp() override { executor_.add_node(node_); }
-
-  void spin_for(std::chrono::milliseconds duration)
-  {
-    spin_until([] { return false; }, duration);
-  }
-
-  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
-  {
-    auto const deadline = std::chrono::steady_clock::now() + limit;
-    while (!done() && std::chrono::steady_clock::now() < deadline) {
-      executor_.spin_some(5ms);
-    }
-  }
-
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("machine_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   Context context_;
   Machine machine_{*node_, context_};
   std::vector<std::string> log_;

@@ -24,6 +24,7 @@
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/action_trigger.hpp"
 #include "sml_ros2/events.hpp"
 
@@ -40,27 +41,9 @@ std::shared_ptr<Fibonacci::Result> result(std::vector<int> sequence)
   return std::make_shared<Fibonacci::Result>(Fibonacci::Result{}.set__sequence(sequence));
 }
 
-class ActionTriggerTest : public ::testing::Test
+class ActionTriggerTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
-  void SetUp() override { executor_.add_node(node_); }
-
-  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
-  {
-    auto const deadline = std::chrono::steady_clock::now() + limit;
-    while (!done() && std::chrono::steady_clock::now() < deadline) {
-      executor_.spin_some(5ms);
-    }
-  }
-
-  void spin_for(std::chrono::milliseconds duration)
-  {
-    spin_until([] { return false; }, duration);
-  }
-
   // A server that keeps accepted goals for the test to end
   void serve(bool accept = true)
   {
@@ -82,8 +65,6 @@ protected:
     spin_until([&trigger] { return trigger.is_ready(); });
   }
 
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("action_trigger_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   test_fakes::FakeMachine machine_{
     node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
   rclcpp_action::Server<Fibonacci>::SharedPtr server_;
@@ -118,7 +99,9 @@ TEST_F(ActionTriggerTest, ReportsAMissingServerFromTheExecutorNotDuringSend)
 
   EXPECT_EQ(events_during_send, 0U);
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionUnavailable<Fibonacci>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Unavailable);
 }
 
 TEST_F(ActionTriggerTest, ReportsARejectedGoal)
@@ -131,7 +114,9 @@ TEST_F(ActionTriggerTest, ReportsARejectedGoal)
   spin_until([this] { return !machine_.events.empty(); });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionRejected<Fibonacci>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Rejected);
 }
 
 TEST_F(ActionTriggerTest, ReportsAnAbortedGoalWithItsResult)
@@ -147,8 +132,10 @@ TEST_F(ActionTriggerTest, ReportsAnAbortedGoalWithItsResult)
 
   ASSERT_EQ(machine_.events.size(), 1U);
   auto const & event =
-    std::any_cast<sml_ros2::ActionAborted<Fibonacci> const &>(machine_.events.front());
-  EXPECT_EQ(event.result.sequence, (std::vector<int>{0, 1}));
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Aborted);
+  ASSERT_TRUE(event.result.has_value());
+  EXPECT_EQ(event.result->sequence, (std::vector<int>{0, 1}));
 }
 
 TEST_F(ActionTriggerTest, ReportsAGoalCanceledBySomeoneElse)
@@ -166,7 +153,9 @@ TEST_F(ActionTriggerTest, ReportsAGoalCanceledBySomeoneElse)
   spin_until([this] { return !machine_.events.empty(); });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionCanceled<Fibonacci>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Canceled);
 }
 
 TEST_F(ActionTriggerTest, TimesOutAndCancelsTheGoalAfterTheDeadline)
@@ -179,7 +168,9 @@ TEST_F(ActionTriggerTest, TimesOutAndCancelsTheGoalAfterTheDeadline)
   spin_until([this] { return !machine_.events.empty() && cancel_requests_ > 0; });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionTimedOut<Fibonacci>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::TimedOut);
   EXPECT_EQ(cancel_requests_, 1);
 }
 

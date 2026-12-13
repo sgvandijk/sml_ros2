@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "rclcpp/rclcpp.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
@@ -34,24 +35,9 @@ using Status = sml_ros2_interfaces::msg::StateMachineStatus;
 using Describe = sml_ros2_interfaces::srv::DescribeStateMachine;
 using Machine = sml_ros2::Machine<test_fsm::Fsm, test_fsm::Context>;
 
-class IntrospectionTest : public ::testing::Test
+class IntrospectionTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
-  void SetUp() override { executor_.add_node(node_); }
-
-  void spin_until(std::function<bool()> const & done)
-  {
-    auto const deadline = std::chrono::steady_clock::now() + 5s;
-    while (!done() && std::chrono::steady_clock::now() < deadline) {
-      executor_.spin_some(5ms);
-    }
-  }
-
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("introspection_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   test_fsm::Context context_;
   Machine machine_{*node_, context_};
 };

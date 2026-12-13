@@ -19,6 +19,8 @@
 // the ROS interfaces (Msg, S::Response, A::Goal, A::Result, A::Feedback), so state
 // machines can use them without depending on rclcpp.
 
+#include <optional>
+
 namespace sml_ros2
 {
 template <class Msg>
@@ -42,24 +44,16 @@ struct ServiceResponse
   typename Service::Response response;
 };
 
-template <class Service>
-struct ServiceUnavailable
+enum class ServiceFailureReason
 {
+  Unavailable,
+  TimedOut,
 };
 
 template <class Service>
-struct ServiceTimedOut
+struct ServiceFailed
 {
-};
-
-template <class Action>
-struct ActionUnavailable
-{
-};
-
-template <class Action>
-struct ActionRejected
-{
+  ServiceFailureReason reason;
 };
 
 template <class Action>
@@ -74,20 +68,21 @@ struct ActionSucceeded
   typename Action::Result result;
 };
 
-template <class Action>
-struct ActionAborted
+enum class ActionFailureReason
 {
-  typename Action::Result result;
+  Unavailable,
+  Rejected,
+  Aborted,
+  Canceled,  // by someone other than the trigger that sent the goal
+  TimedOut,
 };
 
 template <class Action>
-struct ActionCanceled
+struct ActionFailed
 {
-};
-
-template <class Action>
-struct ActionTimedOut
-{
+  ActionFailureReason reason;
+  // What the server sent with an aborted or canceled goal
+  std::optional<typename Action::Result> result;
 };
 
 // Sent by ActionServer

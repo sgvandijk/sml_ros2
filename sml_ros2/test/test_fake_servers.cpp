@@ -23,6 +23,7 @@
 #include "example_interfaces/action/fibonacci.hpp"
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/action_trigger.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/fake_servers.hpp"
@@ -37,22 +38,9 @@ using std_srvs::srv::SetBool;
 
 Fibonacci::Goal goal(int order) { return Fibonacci::Goal{}.set__order(order); }
 
-class FakeServersTest : public ::testing::Test
+class FakeServersTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
-  void SetUp() override { executor_.add_node(node_); }
-
-  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
-  {
-    auto const deadline = std::chrono::steady_clock::now() + limit;
-    while (!done() && std::chrono::steady_clock::now() < deadline) {
-      executor_.spin_some(5ms);
-    }
-  }
-
   // Sends a goal once the trigger sees the server, and waits for it to arrive
   void send_and_wait(
     sml_ros2::ActionTrigger<Fibonacci> & trigger, sml_ros2::FakeActionServer<Fibonacci> & server)
@@ -62,8 +50,6 @@ protected:
     spin_until([&server] { return !server.goals().empty(); });
   }
 
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("fake_servers_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   test_fakes::FakeMachine machine_{
     node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
 };
@@ -95,7 +81,9 @@ TEST_F(FakeServersTest, ActionServerRejectsGoalsWhenTold)
   spin_until([this] { return !machine_.events.empty(); });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionRejected<Fibonacci>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Rejected);
 }
 
 TEST_F(FakeServersTest, ActionServerCountsCancelRequests)
@@ -146,6 +134,8 @@ TEST_F(FakeServersTest, ServiceThatStoppedRespondingLetsTheCallTimeOut)
   spin_until([this] { return !machine_.events.empty(); });
 
   ASSERT_EQ(machine_.events.size(), 1U);
-  EXPECT_NO_THROW(std::any_cast<sml_ros2::ServiceTimedOut<SetBool>>(machine_.events.front()));
+  auto const & event =
+    std::any_cast<sml_ros2::ServiceFailed<SetBool> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ServiceFailureReason::TimedOut);
 }
 }  // namespace

@@ -26,6 +26,7 @@
 
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "ros_fixture.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "std_msgs/msg/int32.hpp"
@@ -45,14 +46,9 @@ struct NonPositive
 {
 };
 
-class InputsTest : public ::testing::Test
+class InputsTest : public test_support::RosTest
 {
 protected:
-  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
-  static void TearDownTestSuite() { rclcpp::shutdown(); }
-
-  void SetUp() override { executor_.add_node(node_); }
-
   // Publishes until `done` holds, since messages sent before the subscription
   // is matched are lost
   void publish_until(Int32 const & msg, std::function<bool()> const & done)
@@ -65,8 +61,6 @@ protected:
     }
   }
 
-  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("inputs_test");
-  rclcpp::executors::SingleThreadedExecutor executor_;
   test_fakes::FakeMachine machine_{
     node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
 };

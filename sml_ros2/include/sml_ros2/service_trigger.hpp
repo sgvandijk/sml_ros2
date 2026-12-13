@@ -23,24 +23,17 @@
 #include <optional>
 #include <string>
 #include <utility>
-#include <variant>
 
 #include "rclcpp/client.hpp"
 #include "rclcpp/qos.hpp"
 #include "rclcpp/timer.hpp"
-#include "sml_ros2/detail/one_shot_timers.hpp"
+#include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/machine.hpp"
 
 namespace sml_ros2
 {
-enum class ServiceFailure
-{
-  Unavailable,
-  TimedOut,
-};
-
 namespace detail
 {
 template <class Service>
@@ -51,29 +44,16 @@ struct DefaultServiceResponse
     return ServiceResponse<Service>{response};
   }
 };
-
-template <class Service>
-struct DefaultServiceFailure
-{
-  std::variant<ServiceUnavailable<Service>, ServiceTimedOut<Service>> operator()(
-    ServiceFailure failure) const
-  {
-    if (failure == ServiceFailure::Unavailable) {
-      return ServiceUnavailable<Service>{};
-    }
-    return ServiceTimedOut<Service>{};
-  }
-};
 }  // namespace detail
 
 // Says what a ServiceTrigger sends for each outcome. Each mapper returns what
 // the mappers of inputs return: an event, std::optional<Event>,
 // std::variant<Events...> or nothing. By default:
 // - a response sends ServiceResponse<Service>{response};
-// - a failure sends ServiceUnavailable<Service> or ServiceTimedOut<Service>.
+// - a failure sends ServiceFailed<Service>{reason}.
 template <
   class Service, class OnResponse = detail::DefaultServiceResponse<Service>,
-  class OnFailed = detail::DefaultServiceFailure<Service>>
+  class OnFailed = detail::SendAsIs>
 struct ServiceEvents
 {
   // `f(Response const &)`
@@ -83,7 +63,7 @@ struct ServiceEvents
     return {std::move(f), map_failure};
   }
 
-  // `f(ServiceFailure)`
+  // `f(ServiceFailed<Service> const &)`
   template <class F>
   ServiceEvents<Service, OnResponse, F> on_failed(F f) const
   {
@@ -119,16 +99,17 @@ public:
     core->on_response = [&machine, map = std::move(events.map_response)](Response const & r) {
       detail::map_and_dispatch(machine, map, r);
     };
-    core->on_failure = [&machine, map = std::move(events.map_failure)](ServiceFailure failure) {
-      detail::map_and_dispatch(machine, map, failure);
+    core->on_failure = [&machine,
+                        map = std::move(events.map_failure)](ServiceFailureReason reason) {
+      detail::map_and_dispatch(machine, map, ServiceFailed<Service>{reason});
     };
     detail::MachineAccess::own(machine, core);
     core_ = core;
   }
 
   // Sends the request, replacing any call still in flight. Without a server
-  // ready, the failure is Unavailable. With a timeout, the failure is TimedOut
-  // if no response arrives in time.
+  // ready, it fails as Unavailable. With a timeout, it fails as TimedOut if no
+  // response arrives in time.
   void call(Request request, std::optional<std::chrono::nanoseconds> timeout = std::nullopt)
   {
     if (auto const core = core_.lock()) {
@@ -168,7 +149,7 @@ private:
       // Sent from the executor, as the caller is a table action, which must
       // not process events itself
       if (!client->service_is_ready()) {
-        timer = timers.soon([this, id] { fail(id, ServiceFailure::Unavailable); });
+        timer = timers.soon([this, id] { fail(id, ServiceFailureReason::Unavailable); });
         return;
       }
       pending_request = client
@@ -179,32 +160,35 @@ private:
                             })
                           .request_id;
       if (timeout) {
-        timer = timers.after(*timeout, [this, id] { fail(id, ServiceFailure::TimedOut); });
+        timer = timers.after(*timeout, [this, id] { fail(id, ServiceFailureReason::TimedOut); });
       }
     }
 
     void respond(std::uint64_t id, Response const & response)
     {
-      {
-        auto const lock = std::lock_guard{mutex};
-        if (id != generation) {
-          return;
-        }
-        forget_current();
+      if (if_current(id, [this] { forget_current(); })) {
+        on_response(response);
       }
-      on_response(response);
     }
 
-    void fail(std::uint64_t id, ServiceFailure failure)
+    void fail(std::uint64_t id, ServiceFailureReason reason)
     {
-      {
-        auto const lock = std::lock_guard{mutex};
-        if (id != generation) {
-          return;
-        }
-        forget_current();
+      if (if_current(id, [this] { forget_current(); })) {
+        on_failure(reason);
       }
-      on_failure(failure);
+    }
+
+    // Runs `then` and returns true if `id` is the call in flight, so the
+    // callbacks of earlier calls do nothing
+    template <class Then>
+    bool if_current(std::uint64_t id, Then then)
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (id != generation) {
+        return false;
+      }
+      then();
+      return true;
     }
 
     // Makes every outstanding callback of the current call stale
@@ -220,10 +204,10 @@ private:
       }
     }
 
-    detail::OneShotTimers timers;
+    detail::Timers timers;
     typename rclcpp::Client<Service>::SharedPtr client;
     std::function<void(Response const &)> on_response;
-    std::function<void(ServiceFailure)> on_failure;
+    std::function<void(ServiceFailureReason)> on_failure;
 
     std::mutex mutex;
     std::uint64_t generation = 0;

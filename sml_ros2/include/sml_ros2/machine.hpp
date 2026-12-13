@@ -31,15 +31,11 @@
 
 #include "boost/sml.hpp"
 #include "rclcpp/callback_group.hpp"
-#include "rclcpp/clock.hpp"
-#include "rclcpp/create_timer.hpp"
-#include "rclcpp/duration.hpp"
 #include "rclcpp/logger.hpp"
 #include "rclcpp/logging.hpp"
-#include "rclcpp/node_interfaces/node_base_interface.hpp"
-#include "rclcpp/node_interfaces/node_timers_interface.hpp"
 #include "rclcpp/timer.hpp"
 #include "sml_ros2/detail/sml_types.hpp"
+#include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/dump.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/logger.hpp"
@@ -77,10 +73,8 @@ public:
   template <class NodeT>
   explicit Machine(NodeT & node, Deps &... deps)
   : logger_{node.get_logger()},
-    node_base_{node.get_node_base_interface()},
-    node_timers_{node.get_node_timers_interface()},
-    clock_{node.get_clock()},
     callback_group_{node.create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)},
+    timers_{node, callback_group_},
     sml_logger_{logger_},
     deps_{deps...}
   {
@@ -172,19 +166,15 @@ public:
   void while_in(std::chrono::nanoseconds period, std::function<void()> fn)
   {
     hooks_[typeid(State)].timers.push_back(
-      [this, period, fn = std::move(fn)] { return create_timer(period, [fn] { fn(); }); });
+      [this, period, fn = std::move(fn)] { return timers_.every(period, fn); });
   }
 
   // Sends Event once State has been active for `after`
   template <class State, class Event = Timeout<State>>
   void timeout(std::chrono::nanoseconds after)
   {
-    hooks_[typeid(State)].timers.push_back([this, after] {
-      return create_timer(after, [this](rclcpp::TimerBase & timer) {
-        timer.cancel();
-        process_event(Event{});
-      });
-    });
+    hooks_[typeid(State)].timers.push_back(
+      [this, after] { return timers_.after(after, [this] { process_event(Event{}); }); });
   }
 
   // Names of the active states, one path per region, each from the outermost
@@ -287,14 +277,6 @@ private:
     }
   }
 
-  template <class Callback>
-  rclcpp::TimerBase::SharedPtr create_timer(std::chrono::nanoseconds period, Callback callback)
-  {
-    return rclcpp::create_timer(
-      node_base_, node_timers_, clock_, rclcpp::Duration{period}, std::move(callback),
-      callback_group_);
-  }
-
   void own(std::shared_ptr<void> entity) { entities_.push_back(std::move(entity)); }
 
   static std::vector<std::type_index> ids(std::vector<detail::ActiveState> const & states)
@@ -319,10 +301,8 @@ private:
   }
 
   rclcpp::Logger logger_;
-  rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node_base_;
-  rclcpp::node_interfaces::NodeTimersInterface::SharedPtr node_timers_;
-  rclcpp::Clock::SharedPtr clock_;
   rclcpp::CallbackGroup::SharedPtr callback_group_;
+  detail::Timers timers_;
   RclcppLogger sml_logger_;
   std::tuple<Deps &...> deps_;
   std::optional<Sm> sm_;

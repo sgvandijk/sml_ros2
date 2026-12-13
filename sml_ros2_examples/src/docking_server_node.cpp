@@ -52,7 +52,7 @@ public:
   : Node{"docking_server"},
     approach_publisher_{
       create_publisher<Bool>("dock_approach/enable", rclcpp::QoS{1}.transient_local())},
-    machine_{*this, static_cast<docking::Ports &>(*this)},
+    machine_{*this, *this},
     server_{
       machine_, *this, "dock_robot",
       sml_ros2::ActionServerEvents<DockRobot>{}

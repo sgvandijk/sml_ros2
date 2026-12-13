@@ -11,7 +11,6 @@ find_package(ament_cmake_ros REQUIRED)
 find_package(boost_sml_vendor REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
-find_package(rclcpp_lifecycle REQUIRED)
 find_package(sml_ros2_interfaces REQUIRED)
 
 add_library(sml_ros2 INTERFACE)
@@ -22,7 +21,7 @@ target_include_directories(sml_ros2 INTERFACE
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(sml_ros2 INTERFACE
   boost_sml_vendor::boost_sml_vendor
-  rclcpp::rclcpp rclcpp_action::rclcpp_action rclcpp_lifecycle::rclcpp_lifecycle
+  rclcpp::rclcpp rclcpp_action::rclcpp_action
   ${sml_ros2_interfaces_TARGETS})
 
 install(
@@ -84,7 +83,6 @@ ament_export_dependencies(
   boost_sml_vendor
   rclcpp
   rclcpp_action
-  rclcpp_lifecycle
   sml_ros2_interfaces
 )
 ament_export_targets(

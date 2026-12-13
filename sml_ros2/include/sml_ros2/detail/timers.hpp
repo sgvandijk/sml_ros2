@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef SML_ROS2__DETAIL__ONE_SHOT_TIMERS_HPP_
-#define SML_ROS2__DETAIL__ONE_SHOT_TIMERS_HPP_
+#ifndef SML_ROS2__DETAIL__TIMERS_HPP_
+#define SML_ROS2__DETAIL__TIMERS_HPP_
 
 #include <chrono>
 #include <functional>
@@ -30,12 +30,12 @@
 
 namespace sml_ros2::detail
 {
-// Creates timers that fire once, in one callback group
-class OneShotTimers
+// Creates a node's timers in one callback group
+class Timers
 {
 public:
   template <class Node>
-  OneShotTimers(Node & node, rclcpp::CallbackGroup::SharedPtr group)
+  Timers(Node & node, rclcpp::CallbackGroup::SharedPtr group)
   : node_base_{node.get_node_base_interface()},
     node_timers_{node.get_node_timers_interface()},
     clock_{node.get_clock()},
@@ -43,20 +43,28 @@ public:
   {
   }
 
-  // After `delay` on the node's clock, so it follows simulated time
-  rclcpp::TimerBase::SharedPtr after(std::chrono::nanoseconds delay, std::function<void()> fn) const
+  // Every `period` of the node's clock, so it follows simulated time
+  rclcpp::TimerBase::SharedPtr every(
+    std::chrono::nanoseconds period, std::function<void()> fn) const
   {
-    return create(clock_, delay, std::move(fn));
+    return rclcpp::create_timer(
+      node_base_, node_timers_, clock_, rclcpp::Duration{period}, std::move(fn), group_);
   }
 
-  // As soon as the executor gets to it
+  // Once, after `delay` of the node's clock
+  rclcpp::TimerBase::SharedPtr after(std::chrono::nanoseconds delay, std::function<void()> fn) const
+  {
+    return once(clock_, delay, std::move(fn));
+  }
+
+  // Once, as soon as the executor gets to it
   rclcpp::TimerBase::SharedPtr soon(std::function<void()> fn) const
   {
-    return create(steady_clock_, std::chrono::nanoseconds{0}, std::move(fn));
+    return once(steady_clock_, std::chrono::nanoseconds{0}, std::move(fn));
   }
 
 private:
-  rclcpp::TimerBase::SharedPtr create(
+  rclcpp::TimerBase::SharedPtr once(
     rclcpp::Clock::SharedPtr clock, std::chrono::nanoseconds delay, std::function<void()> fn) const
   {
     return rclcpp::create_timer(
@@ -76,4 +84,4 @@ private:
 };
 }  // namespace sml_ros2::detail
 
-#endif  // SML_ROS2__DETAIL__ONE_SHOT_TIMERS_HPP_
+#endif  // SML_ROS2__DETAIL__TIMERS_HPP_
