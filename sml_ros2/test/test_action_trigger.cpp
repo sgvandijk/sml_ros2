@@ -1,0 +1,259 @@
+// Copyright 2026 Sander van Dijk
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <gtest/gtest.h>
+
+#include <any>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "example_interfaces/action/fibonacci.hpp"
+#include "fake_machine.hpp"
+#include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
+#include "sml_ros2/action_trigger.hpp"
+#include "sml_ros2/events.hpp"
+
+namespace
+{
+using namespace std::chrono_literals;
+using Fibonacci = example_interfaces::action::Fibonacci;
+using GoalHandle = rclcpp_action::ServerGoalHandle<Fibonacci>;
+
+Fibonacci::Goal goal(int order) { return Fibonacci::Goal{}.set__order(order); }
+
+std::shared_ptr<Fibonacci::Result> result(std::vector<int> sequence)
+{
+  return std::make_shared<Fibonacci::Result>(Fibonacci::Result{}.set__sequence(sequence));
+}
+
+class ActionTriggerTest : public ::testing::Test
+{
+protected:
+  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
+  static void TearDownTestSuite() { rclcpp::shutdown(); }
+
+  void SetUp() override { executor_.add_node(node_); }
+
+  void spin_until(std::function<bool()> const & done, std::chrono::milliseconds limit = 5s)
+  {
+    auto const deadline = std::chrono::steady_clock::now() + limit;
+    while (!done() && std::chrono::steady_clock::now() < deadline) {
+      executor_.spin_some(5ms);
+    }
+  }
+
+  void spin_for(std::chrono::milliseconds duration)
+  {
+    spin_until([] { return false; }, duration);
+  }
+
+  // A server that keeps accepted goals for the test to end
+  void serve(bool accept = true)
+  {
+    server_ = rclcpp_action::create_server<Fibonacci>(
+      node_, "fibonacci",
+      [accept](rclcpp_action::GoalUUID const &, std::shared_ptr<Fibonacci::Goal const>) {
+        return accept ? rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE
+                      : rclcpp_action::GoalResponse::REJECT;
+      },
+      [this](std::shared_ptr<GoalHandle> const) {
+        ++cancel_requests_;
+        return rclcpp_action::CancelResponse::ACCEPT;
+      },
+      [this](std::shared_ptr<GoalHandle> handle) { goals_.push_back(std::move(handle)); });
+  }
+
+  void wait_until_ready(sml_ros2::ActionTrigger<Fibonacci> const & trigger)
+  {
+    spin_until([&trigger] { return trigger.is_ready(); });
+  }
+
+  rclcpp::Node::SharedPtr node_ = std::make_shared<rclcpp::Node>("action_trigger_test");
+  rclcpp::executors::SingleThreadedExecutor executor_;
+  test_fakes::FakeMachine machine_{
+    node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
+  rclcpp_action::Server<Fibonacci>::SharedPtr server_;
+  std::vector<std::shared_ptr<GoalHandle>> goals_;
+  int cancel_requests_ = 0;
+};
+
+TEST_F(ActionTriggerTest, SendsSucceededWithTheResult)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  goals_[0]->succeed(result({0, 1, 1}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  auto const & event =
+    std::any_cast<sml_ros2::ActionSucceeded<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.result.sequence, (std::vector<int>{0, 1, 1}));
+}
+
+TEST_F(ActionTriggerTest, ReportsAMissingServerFromTheExecutorNotDuringSend)
+{
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+
+  trigger.send(goal(3));
+  auto const events_during_send = machine_.events.size();
+  spin_until([this] { return !machine_.events.empty(); });
+
+  EXPECT_EQ(events_during_send, 0U);
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionUnavailable<Fibonacci>>(machine_.events.front()));
+}
+
+TEST_F(ActionTriggerTest, ReportsARejectedGoal)
+{
+  serve(false);
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+
+  trigger.send(goal(3));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionRejected<Fibonacci>>(machine_.events.front()));
+}
+
+TEST_F(ActionTriggerTest, ReportsAnAbortedGoalWithItsResult)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  goals_[0]->abort(result({0, 1}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  auto const & event =
+    std::any_cast<sml_ros2::ActionAborted<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.result.sequence, (std::vector<int>{0, 1}));
+}
+
+TEST_F(ActionTriggerTest, ReportsAGoalCanceledBySomeoneElse)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  auto const other_client = rclcpp_action::create_client<Fibonacci>(node_, "fibonacci");
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  other_client->async_cancel_all_goals();
+  spin_until([this] { return goals_[0]->is_canceling(); });
+  goals_[0]->canceled(result({}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionCanceled<Fibonacci>>(machine_.events.front()));
+}
+
+TEST_F(ActionTriggerTest, TimesOutAndCancelsTheGoalAfterTheDeadline)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+
+  trigger.send(goal(3), 50ms);
+  spin_until([this] { return !machine_.events.empty() && cancel_requests_ > 0; });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NO_THROW(std::any_cast<sml_ros2::ActionTimedOut<Fibonacci>>(machine_.events.front()));
+  EXPECT_EQ(cancel_requests_, 1);
+}
+
+TEST_F(ActionTriggerTest, ANewGoalCancelsTheEarlierOneAndDropsItsResult)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(2));
+  spin_until([this] { return goals_.size() == 1; });
+
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 2 && cancel_requests_ == 1; });
+  goals_[0]->canceled(result({0}));
+  goals_[1]->succeed(result({0, 1, 1}));
+  spin_until([this] { return !machine_.events.empty(); });
+  spin_for(50ms);
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  auto const & event =
+    std::any_cast<sml_ros2::ActionSucceeded<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.result.sequence, (std::vector<int>{0, 1, 1}));
+}
+
+TEST_F(ActionTriggerTest, CancelCancelsTheGoalWithoutAnEvent)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  trigger.cancel();
+  spin_until([this] { return cancel_requests_ == 1; });
+  goals_[0]->canceled(result({}));
+  spin_for(100ms);
+
+  EXPECT_EQ(cancel_requests_, 1);
+  EXPECT_TRUE(machine_.events.empty());
+}
+
+TEST_F(ActionTriggerTest, SendsWhatTheBuilderMapsOutcomesAndFeedbackTo)
+{
+  struct Progress
+  {
+    std::size_t length;
+  };
+  struct Done
+  {
+  };
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{
+    machine_, *node_, "fibonacci",
+    sml_ros2::ActionEvents<Fibonacci>{}
+      .on_succeeded([](auto const &) { return Done{}; })
+      .on_feedback([](Fibonacci::Feedback const & f) { return Progress{f.sequence.size()}; })};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  // Until it arrives: the client drops feedback for a goal whose acceptance it
+  // has not processed yet
+  auto feedback = std::make_shared<Fibonacci::Feedback>();
+  feedback->sequence = {0, 1};
+  spin_until([this, &feedback] {
+    goals_[0]->publish_feedback(feedback);
+    executor_.spin_some(5ms);
+    return !machine_.events.empty();
+  });
+  goals_[0]->succeed(result({0, 1, 1}));
+  spin_until([this] { return machine_.events.size() == 2; });
+
+  ASSERT_EQ(machine_.events.size(), 2U);
+  EXPECT_EQ(std::any_cast<Progress>(machine_.events[0]).length, 2U);
+  EXPECT_NO_THROW(std::any_cast<Done>(machine_.events[1]));
+}
+}  // namespace

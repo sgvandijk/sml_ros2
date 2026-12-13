@@ -10,6 +10,7 @@ find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_ros REQUIRED)
 find_package(boost_sml_vendor REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(sml_ros2_interfaces REQUIRED)
 
@@ -21,7 +22,7 @@ target_include_directories(sml_ros2 INTERFACE
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(sml_ros2 INTERFACE
   boost_sml_vendor::boost_sml_vendor
-  rclcpp::rclcpp rclcpp_lifecycle::rclcpp_lifecycle
+  rclcpp::rclcpp rclcpp_action::rclcpp_action rclcpp_lifecycle::rclcpp_lifecycle
   ${sml_ros2_interfaces_TARGETS})
 
 install(
@@ -55,6 +56,16 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_introspection test/test_introspection.cpp)
   target_link_libraries(test_introspection sml_ros2)
+
+  ament_add_gtest(test_service_trigger test/test_service_trigger.cpp)
+  target_link_libraries(test_service_trigger sml_ros2 ${std_srvs_TARGETS})
+
+  find_package(example_interfaces REQUIRED)
+  ament_add_gtest(test_action_trigger test/test_action_trigger.cpp)
+  target_link_libraries(test_action_trigger sml_ros2 ${example_interfaces_TARGETS})
+
+  ament_add_gtest(test_action_server test/test_action_server.cpp)
+  target_link_libraries(test_action_server sml_ros2 ${example_interfaces_TARGETS})
 endif()
 
 ament_export_include_directories(
@@ -63,6 +74,7 @@ ament_export_include_directories(
 ament_export_dependencies(
   boost_sml_vendor
   rclcpp
+  rclcpp_action
   rclcpp_lifecycle
   sml_ros2_interfaces
 )
