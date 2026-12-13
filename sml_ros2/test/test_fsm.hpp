@@ -35,11 +35,20 @@ struct Again
 struct Ping
 {
 };
+struct BatteryLow
+{
+};
 
 struct Idle
 {
 };
 struct Driving
+{
+};
+struct BatteryOk
+{
+};
+struct BatteryCritical
 {
 };
 
@@ -77,6 +86,24 @@ struct Fsm
       state<Moving> + event<Stop> = state<Idle>,
       state<Idle> + event<Ping> / [](Context & ctx) { ++ctx.pings; },
       state<Idle> + event<sml_ros2::Tick> / [](Context & ctx) { ++ctx.ticks; }
+    );
+    // clang-format on
+  }
+};
+
+// Fsm's mission next to a parallel region for the battery. A low battery
+// changes both: the robot stops and the battery becomes critical.
+struct Robot
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Idle> + event<Go> = state<Moving>,
+      state<Moving> + event<BatteryLow> = state<Idle>,
+      *state<BatteryOk> + event<BatteryLow> = state<BatteryCritical>
     );
     // clang-format on
   }

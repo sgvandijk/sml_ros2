@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -33,6 +34,7 @@ using namespace std::chrono_literals;
 using namespace test_fsm;  // NOLINT(build/namespaces)
 
 using Machine = sml_ros2::Machine<Fsm, Context>;
+using Paths = std::vector<std::vector<std::string>>;
 
 class MachineTest : public ::testing::Test
 {
@@ -120,7 +122,7 @@ TEST_F(MachineTest, ReportsNestedStatesOuterFirst)
 
   machine_.process_event(Go{});
 
-  EXPECT_EQ(machine_.active_states(), (std::vector<std::string>{"Moving", "Driving"}));
+  EXPECT_EQ(machine_.active_states(), (Paths{{"Moving", "Driving"}}));
   EXPECT_TRUE(machine_.is<Moving>());
   EXPECT_TRUE(machine_.is<Driving>());
   EXPECT_FALSE(machine_.is<Idle>());
@@ -223,5 +225,43 @@ TEST_F(MachineTest, KeepsBoundInputsAlive)
   spin_until([this] { return context_.ticks > 0; });
 
   EXPECT_GT(context_.ticks, 0);
+}
+class RegionsTest : public MachineTest
+{
+protected:
+  sml_ros2::Machine<Robot> robot_{*node_};
+};
+
+TEST_F(RegionsTest, ReportsOnePathPerRegion)
+{
+  robot_.start();
+
+  robot_.process_event(Go{});
+
+  EXPECT_EQ(robot_.active_states(), (Paths{{"Moving", "Driving"}, {"BatteryOk"}}));
+  EXPECT_TRUE(robot_.is<Driving>());
+  EXPECT_TRUE(robot_.is<BatteryOk>());
+}
+
+TEST_F(RegionsTest, RunsTheHooksOfEveryRegionAnEventChanges)
+{
+  robot_.on_exit<Moving>([this] { log_.push_back("exit Moving"); });
+  robot_.on_exit<BatteryOk>([this] { log_.push_back("exit BatteryOk"); });
+  robot_.on_enter<Idle>([this] { log_.push_back("enter Idle"); });
+  robot_.on_enter<BatteryCritical>([this] { log_.push_back("enter BatteryCritical"); });
+  robot_.start();
+  robot_.process_event(Go{});
+  log_.clear();
+
+  robot_.process_event(BatteryLow{});
+
+  // Exits before entries; the order between regions is not specified
+  ASSERT_EQ(log_.size(), 4U);
+  auto exits = std::vector<std::string>{log_[0], log_[1]};
+  auto entries = std::vector<std::string>{log_[2], log_[3]};
+  std::sort(exits.begin(), exits.end());
+  std::sort(entries.begin(), entries.end());
+  EXPECT_EQ(exits, (std::vector<std::string>{"exit BatteryOk", "exit Moving"}));
+  EXPECT_EQ(entries, (std::vector<std::string>{"enter BatteryCritical", "enter Idle"}));
 }
 }  // namespace

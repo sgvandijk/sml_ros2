@@ -63,7 +63,8 @@ private:
       machine_, *this, name, [event](Trigger::Request const &) { return event; },
       [this](bool accepted, Trigger::Response & response) {
         response.success = accepted;
-        response.message = accepted ? "OK" : "Not possible in " + machine_.active_states().back();
+        response.message =
+          accepted ? "OK" : "Not possible in " + machine_.active_states().front().back();
       });
   }
 

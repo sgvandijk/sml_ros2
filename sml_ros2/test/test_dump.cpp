@@ -99,4 +99,79 @@ TEST(PlantUml, DrawsTheTableWithCompositeStatesNested)
     "Idle --> [*] : Shutdown\n"
     "@enduml\n");
 }
+struct Dark
+{
+};
+struct LightsOff
+{
+};
+struct LightsOn
+{
+};
+struct BatteryLow
+{
+};
+struct BatteryOk
+{
+};
+struct BatteryCritical
+{
+};
+
+// A composite state with two regions, inside a table with two regions
+struct Patrolling
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Driving> + event<Arrived> = state<Parked>,
+      *state<LightsOff> + event<Dark> = state<LightsOn>
+    );
+    // clang-format on
+  }
+};
+
+struct Robot
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Idle> + event<Go> = state<Patrolling>,
+      *state<BatteryOk> + event<BatteryLow> = state<BatteryCritical>,
+      state<Patrolling> + event<Stop> = state<Idle>
+    );
+    // clang-format on
+  }
+};
+
+TEST(PlantUml, SeparatesParallelRegionsInsideAStateNamedAfterTheTable)
+{
+  auto const uml = sml_ros2::plantuml<Robot>();
+
+  EXPECT_EQ(
+    uml,
+    "@startuml\n"
+    "state Robot {\n"
+    "  [*] --> Idle\n"
+    "  state Patrolling {\n"
+    "    [*] --> Driving\n"
+    "    Driving --> Parked : Arrived\n"
+    "    --\n"
+    "    [*] --> LightsOff\n"
+    "    LightsOff --> LightsOn : Dark\n"
+    "  }\n"
+    "  Idle --> Patrolling : Go\n"
+    "  Patrolling --> Idle : Stop\n"
+    "  --\n"
+    "  [*] --> BatteryOk\n"
+    "  BatteryOk --> BatteryCritical : BatteryLow\n"
+    "}\n"
+    "@enduml\n");
+}
 }  // namespace

@@ -18,10 +18,12 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "rclcpp/qos.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
+#include "sml_ros2_interfaces/msg/state_path.hpp"
 #include "sml_ros2_interfaces/srv/describe_state_machine.hpp"
 
 // Functions that let tools look into a running machine. Like the inputs, the
@@ -41,7 +43,10 @@ void publish_status(
     auto status = Status{};
     status.header.stamp = clock->now();
     status.machine = machine.name();
-    status.active_states = machine.active_states();
+    for (auto & states : machine.active_states()) {
+      status.active_states.push_back(
+        sml_ros2_interfaces::msg::StatePath{}.set__states(std::move(states)));
+    }
     status.last_event = machine.last_event();
     publisher->publish(status);
   };

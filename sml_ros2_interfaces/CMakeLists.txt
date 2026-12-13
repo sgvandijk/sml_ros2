@@ -7,6 +7,7 @@ find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/StateMachineStatus.msg"
+  "msg/StatePath.msg"
   "srv/DescribeStateMachine.srv"
   DEPENDENCIES std_msgs
 )

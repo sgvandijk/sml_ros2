@@ -70,7 +70,8 @@ TEST_F(IntrospectionTest, PublishesTheActiveStatesWhenTheyChange)
 
   ASSERT_EQ(statuses.size(), 2U);
   EXPECT_EQ(statuses[1].machine, "Fsm");
-  EXPECT_EQ(statuses[1].active_states, (std::vector<std::string>{"Moving", "Driving"}));
+  ASSERT_EQ(statuses[1].active_states.size(), 1U);
+  EXPECT_EQ(statuses[1].active_states[0].states, (std::vector<std::string>{"Moving", "Driving"}));
   EXPECT_EQ(statuses[1].last_event, "Go");
 }
 

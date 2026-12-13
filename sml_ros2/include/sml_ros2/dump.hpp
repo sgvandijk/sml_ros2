@@ -16,9 +16,13 @@
 #define SML_ROS2__DUMP_HPP_
 
 #include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "boost/sml.hpp"
@@ -32,8 +36,9 @@ class PlantUmlWriter;
 }  // namespace detail
 
 // PlantUML state diagram of a transition table, with composite states drawn
-// nested. Guards and actions show their type name, or just `guard` and
-// `action` for lambdas, whose type names carry no meaning.
+// nested and parallel regions separated by `--`. Guards and actions show
+// their type name, or just `guard` and `action` for lambdas, whose type names
+// carry no meaning.
 template <class Fsm>
 std::string plantuml();
 
@@ -42,10 +47,19 @@ namespace detail
 class PlantUmlWriter
 {
 public:
+  // Parallel regions are drawn inside a state named after the table, as
+  // PlantUML separates regions only inside a state
   template <class Fsm>
-  void write_table(int depth)
+  void write_machine()
   {
-    write_rows(typename boost::sml::sm<Fsm>::transitions{}, depth);
+    auto const regions = regions_of(rows<Fsm>());
+    if (regions.size() > 1) {
+      add(0, "state " + type_name<Fsm>() + " {");
+      write_regions(regions, 1);
+      add(0, "}");
+    } else {
+      write_regions(regions, 0);
+    }
   }
 
   std::string str() const
@@ -58,32 +72,114 @@ public:
   }
 
 private:
-  template <template <class...> class List, class... Rows>
-  void write_rows(List<Rows...> const &, int depth)
+  struct Row
   {
-    (write_row<Rows>(depth), ...);
+    std::string src;
+    std::string dst;  // empty for an internal transition
+    std::string label;
+    bool initial;
+    bool history;
+    std::function<void(int depth)> write_composites;
+  };
+  using Region = std::vector<Row>;
+
+  template <class Fsm>
+  std::vector<Row> rows()
+  {
+    return rows(typename boost::sml::sm<Fsm>::transitions{});
   }
 
-  template <class Row>
-  void write_row(int depth)
+  template <template <class...> class List, class... Rows>
+  std::vector<Row> rows(List<Rows...> const &)
+  {
+    return {row<Rows>()...};
+  }
+
+  template <class SmlRow>
+  Row row()
   {
     namespace sml = boost::sml;
-    using Src = typename Row::src_state;
-    using Dst = typename Row::dst_state;
-    auto const src = state_name<Src>();
-    if constexpr (Row::initial) {
-      add_once(depth, std::string{Row::history ? "[H]" : "[*]"} + " --> " + src);
+    using Src = typename SmlRow::src_state;
+    using Dst = typename SmlRow::dst_state;
+    auto dst = std::string{};
+    if constexpr (std::is_same_v<Dst, sml::back::terminate_state>) {
+      dst = "[*]";
+    } else if constexpr (!std::is_same_v<Dst, sml::front::internal>) {
+      dst = state_name<Dst>();
     }
-    write_composite<Src>(depth);
-    write_composite<Dst>(depth);
+    return Row{
+      state_name<Src>(),
+      dst,
+      transition_label<SmlRow>(),
+      SmlRow::initial,
+      SmlRow::history,
+      [this](int depth) {
+        write_composite<Src>(depth);
+        write_composite<Dst>(depth);
+      }};
+  }
 
-    auto const label = transition_label<Row>();
-    if constexpr (std::is_same_v<Dst, sml::front::internal>) {
-      add(depth, src + " : " + label);
+  // A table's regions are the groups of states that transitions connect, in
+  // the order the table first mentions them. SML gives each region its own
+  // initial state.
+  static std::vector<Region> regions_of(std::vector<Row> const & rows)
+  {
+    auto groups = std::vector<std::set<std::string>>{};
+    for (auto const & row : rows) {
+      auto connected = std::set<std::string>{row.src};
+      if (!row.dst.empty() && row.dst != "[*]") {
+        connected.insert(row.dst);
+      }
+      auto const touches = [&connected](std::set<std::string> const & group) {
+        return std::any_of(group.begin(), group.end(), [&connected](std::string const & state) {
+          return connected.count(state) > 0;
+        });
+      };
+      for (auto const & group : groups) {
+        if (touches(group)) {
+          connected.insert(group.begin(), group.end());
+        }
+      }
+      groups.erase(std::remove_if(groups.begin(), groups.end(), touches), groups.end());
+      groups.push_back(std::move(connected));
+    }
+
+    auto regions = std::vector<Region>{};
+    auto region_of_group = std::map<std::size_t, std::size_t>{};
+    for (auto const & row : rows) {
+      auto const group = std::find_if(
+        groups.begin(), groups.end(), [&row](auto const & g) { return g.count(row.src) > 0; });
+      auto const [it, added] = region_of_group.emplace(group - groups.begin(), regions.size());
+      if (added) {
+        regions.emplace_back();
+      }
+      regions[it->second].push_back(row);
+    }
+    return regions;
+  }
+
+  void write_regions(std::vector<Region> const & regions, int depth)
+  {
+    for (auto const & region : regions) {
+      if (&region != &regions.front()) {
+        add(depth, "--");
+      }
+      for (auto const & row : region) {
+        write_row(row, depth);
+      }
+    }
+  }
+
+  void write_row(Row const & row, int depth)
+  {
+    if (row.initial) {
+      add_once(depth, std::string{row.history ? "[H]" : "[*]"} + " --> " + row.src);
+    }
+    row.write_composites(depth);
+    if (row.dst.empty()) {
+      add(depth, row.src + " : " + row.label);
     } else {
-      auto const dst =
-        std::is_same_v<Dst, sml::back::terminate_state> ? std::string{"[*]"} : state_name<Dst>();
-      add(depth, src + " --> " + dst + (label.empty() ? "" : " : " + label));
+      add(depth, row.src + " --> " + row.dst + (row.label.empty() ? "" : " : " + row.label));
     }
   }
 
@@ -94,7 +190,7 @@ private:
       using Fsm = typename SubMachine<State>::type;
       if (composites_.insert(type_name<Fsm>()).second) {
         add(depth, "state " + type_name<Fsm>() + " {");
-        write_table<Fsm>(depth + 1);
+        write_regions(regions_of(rows<Fsm>()), depth + 1);
         add(depth, "}");
       }
     }
@@ -170,7 +266,7 @@ template <class Fsm>
 std::string plantuml()
 {
   auto writer = detail::PlantUmlWriter{};
-  writer.write_table<Fsm>(0);
+  writer.write_machine<Fsm>();
   return writer.str();
 }
 }  // namespace sml_ros2

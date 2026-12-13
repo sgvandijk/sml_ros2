@@ -57,6 +57,14 @@ TEST_F(ExpectTransitionsTest, ReportsOnlyTheFirstStepThatEndsInTheWrongState)
         step(Ping{}, state<Idle>),
         step(Stop{}, state<Moving>),
       }),
-    "Step 2, Ping: expected Idle to be active, but the active states are Moving, Driving");
+    "Step 2, Ping: expected Idle to be active, but the active states are [Moving, Driving]");
+}
+TEST(ExpectTransitions, ReportsTheActiveStatesOfEveryRegion)
+{
+  auto robot = boost::sml::sm<Robot>{};
+
+  EXPECT_NONFATAL_FAILURE(
+    expect_transitions(robot, {step(Go{}, state<Idle>)}),
+    "the active states are [Moving, Driving], [BatteryOk]");
 }
 }  // namespace

@@ -15,10 +15,12 @@
 #ifndef SML_ROS2__DETAIL__SML_TYPES_HPP_
 #define SML_ROS2__DETAIL__SML_TYPES_HPP_
 
+#include <algorithm>
 #include <regex>
 #include <string>
 #include <type_traits>
 #include <typeindex>
+#include <utility>
 #include <vector>
 
 #include "boost/sml.hpp"
@@ -63,28 +65,52 @@ struct ActiveState
   std::string name;
 };
 
-template <class Parent, class Sm>
-void collect_active(Sm const & sm, std::vector<ActiveState> & states);
+// An active innermost state and the composite states it is nested in,
+// outermost first
+using StatePath = std::vector<ActiveState>;
 
-// The active states of an sml::sm, outer states before the states nested in
-// them
+template <class Parent, class Sm>
+void collect_paths(Sm const & sm, StatePath const & outer, std::vector<StatePath> & paths);
+
+// The active states of an sml::sm, one path per region: a table with
+// parallel regions, at any level, has more than one active innermost state
+template <class Sm>
+std::vector<StatePath> active_paths(Sm const & sm)
+{
+  auto paths = std::vector<StatePath>{};
+  collect_paths<typename SubMachine<Sm>::type>(sm, {}, paths);
+  return paths;
+}
+
+// Every active state once, outer states before the states nested in them
 template <class Sm>
 std::vector<ActiveState> active_states(Sm const & sm)
 {
   auto states = std::vector<ActiveState>{};
-  collect_active<typename SubMachine<Sm>::type>(sm, states);
+  for (auto const & path : active_paths(sm)) {
+    for (auto const & state : path) {
+      auto const seen = std::any_of(
+        states.begin(), states.end(), [&state](ActiveState const & s) { return s.id == state.id; });
+      if (!seen) {
+        states.push_back(state);
+      }
+    }
+  }
   return states;
 }
 
 template <class Parent, class Sm>
-void collect_active(Sm const & sm, std::vector<ActiveState> & states)
+void collect_paths(Sm const & sm, StatePath const & outer, std::vector<StatePath> & paths)
 {
   sm.template visit_current_states<boost::sml::aux::identity<Parent>>([&](auto state) {
     using Visited = typename decltype(state)::type;
     using State = typename SubMachine<Visited>::type;
-    states.push_back(ActiveState{typeid(State), type_name<State>()});
+    auto path = outer;
+    path.push_back(ActiveState{typeid(State), type_name<State>()});
     if constexpr (SubMachine<Visited>::value) {
-      collect_active<State>(sm, states);
+      collect_paths<State>(sm, path, paths);
+    } else {
+      paths.push_back(std::move(path));
     }
   });
 }

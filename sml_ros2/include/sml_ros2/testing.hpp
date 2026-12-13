@@ -49,6 +49,20 @@ struct MarkedState<boost::sml::front::state<T>>
 {
   using type = typename SubMachine<T>::type;
 };
+
+// Active states one region per bracket, e.g. "[Operating, Navigating], [BatteryOk]"
+inline std::string describe(std::vector<StatePath> const & paths)
+{
+  auto out = std::string{};
+  for (auto const & path : paths) {
+    out += out.empty() ? "[" : ", [";
+    for (auto const & state : path) {
+      out += (&state == &path.front() ? "" : ", ") + state.name;
+    }
+    out += "]";
+  }
+  return out;
+}
 }  // namespace detail
 
 // One step of a scenario for a machine of type Sm: an event and the state it
@@ -78,7 +92,7 @@ struct UnboundStep
 };
 
 // step(Event{}, state<Expected>): after Event, Expected is active, at any
-// level of nesting
+// level of nesting and in any region
 template <class Event, class Marker>
 UnboundStep<Event, typename detail::MarkedState<Marker>::type> step(Event event, Marker)
 {
@@ -100,12 +114,9 @@ void expect_transitions(
       active.begin(), active.end(),
       [&step](detail::ActiveState const & state) { return state.id == step.expected; });
     if (!reached) {
-      auto names = std::string{};
-      for (auto const & state : active) {
-        names += (names.empty() ? "" : ", ") + state.name;
-      }
       ADD_FAILURE() << "Step " << number << ", " << step.event << ": expected "
-                    << step.expected_name << " to be active, but the active states are " << names;
+                    << step.expected_name << " to be active, but the active states are "
+                    << detail::describe(detail::active_paths(sm));
       return;
     }
     ++number;

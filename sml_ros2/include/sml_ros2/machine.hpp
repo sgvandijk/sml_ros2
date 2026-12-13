@@ -138,7 +138,7 @@ public:
     return handled;
   }
 
-  // Whether State is active, at any level of nesting
+  // Whether State is active, at any level of nesting and in any region
   template <class State>
   bool is() const
   {
@@ -187,15 +187,22 @@ public:
     });
   }
 
-  // Names of the active states, outer states before the states nested in them
-  std::vector<std::string> active_states() const
+  // Names of the active states, one path per region, each from the outermost
+  // state to the innermost: {{"Operating", "Navigating"}, {"BatteryOk"}}
+  std::vector<std::vector<std::string>> active_states() const
   {
     auto const lock = std::lock_guard{mutex_};
-    auto names = std::vector<std::string>{};
-    for (auto const & state : active()) {
-      names.push_back(state.name);
+    auto paths = std::vector<std::vector<std::string>>{};
+    if (!sm_) {
+      return paths;
     }
-    return names;
+    for (auto const & path : detail::active_paths(*sm_)) {
+      auto & names = paths.emplace_back();
+      for (auto const & state : path) {
+        names.push_back(state.name);
+      }
+    }
+    return paths;
   }
 
   // Name of the outermost transition table
