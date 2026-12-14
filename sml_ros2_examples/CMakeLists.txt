@@ -50,19 +50,30 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_speed_limiter test/test_speed_limiter.cpp)
-    target_link_libraries(test_speed_limiter example_machines)
+  target_link_libraries(test_speed_limiter example_machines)
 
   ament_add_gtest(test_drive_mode test/test_drive_mode.cpp)
-    target_link_libraries(test_drive_mode example_machines)
+  target_link_libraries(test_drive_mode example_machines)
 
   ament_add_gtest(test_motor_enabler test/test_motor_enabler.cpp)
-    target_link_libraries(test_motor_enabler example_machines)
+  target_link_libraries(test_motor_enabler example_machines)
 
   ament_add_gtest(test_docking test/test_docking.cpp)
-    target_link_libraries(test_docking example_machines)
+  target_link_libraries(test_docking example_machines)
 
   ament_add_gtest(test_battery_manager test/test_battery_manager.cpp)
-    target_link_libraries(test_battery_manager example_machines)
+  target_link_libraries(test_battery_manager example_machines)
+
+  # The nodes' wiring, against fake servers
+  ament_add_gtest(test_battery_manager_node test/test_battery_manager_node.cpp)
+  target_include_directories(test_battery_manager_node PRIVATE src)
+  target_link_libraries(test_battery_manager_node
+    example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS})
+
+  ament_add_gtest(test_motor_enabler_node test/test_motor_enabler_node.cpp)
+  target_include_directories(test_motor_enabler_node PRIVATE src)
+  target_link_libraries(test_motor_enabler_node
+    example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${std_srvs_TARGETS})
 endif()
 
 ament_package()

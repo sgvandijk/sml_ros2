@@ -21,15 +21,8 @@
 
 namespace
 {
-using battery_manager::BatteryFull;
-using battery_manager::BatteryLow;
-using battery_manager::BatteryNormal;
-using battery_manager::Charging;
-using battery_manager::Docking;
-using battery_manager::DockingFailed;
-using battery_manager::DockingSucceeded;
-using battery_manager::Working;
 using boost::sml::state;
+using namespace battery_manager;  // NOLINT(build/namespaces)
 
 class FakePorts : public battery_manager::Ports
 {

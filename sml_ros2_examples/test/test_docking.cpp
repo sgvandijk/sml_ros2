@@ -23,14 +23,7 @@
 namespace
 {
 using boost::sml::state;
-using docking::CancelDocking;
-using docking::ChargingStarted;
-using docking::ChargingStopped;
-using docking::Docked;
-using docking::Docking;
-using docking::DockingTimedOut;
-using docking::DockRequested;
-using docking::Undocked;
+using namespace docking;  // NOLINT(build/namespaces)
 
 class FakePorts : public docking::Ports
 {

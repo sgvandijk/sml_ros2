@@ -56,6 +56,18 @@ struct ServiceFailed
   ServiceFailureReason reason;
 };
 
+// For logging, e.g. "timed out"
+inline char const * to_string(ServiceFailureReason reason)
+{
+  switch (reason) {
+    case ServiceFailureReason::Unavailable:
+      return "unavailable";
+    case ServiceFailureReason::TimedOut:
+      break;
+  }
+  return "timed out";
+}
+
 template <class Action>
 struct ActionFeedback
 {
@@ -84,6 +96,24 @@ struct ActionFailed
   // What the server sent with an aborted or canceled goal
   std::optional<typename Action::Result> result;
 };
+
+// For logging, e.g. "timed out"
+inline char const * to_string(ActionFailureReason reason)
+{
+  switch (reason) {
+    case ActionFailureReason::Unavailable:
+      return "unavailable";
+    case ActionFailureReason::Rejected:
+      return "rejected";
+    case ActionFailureReason::Aborted:
+      return "aborted";
+    case ActionFailureReason::Canceled:
+      return "canceled";
+    case ActionFailureReason::TimedOut:
+      break;
+  }
+  return "timed out";
+}
 
 // Sent by ActionServer
 

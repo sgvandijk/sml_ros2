@@ -20,12 +20,7 @@
 namespace
 {
 using boost::sml::state;
-using motor_enabler::EnableFailed;
-using motor_enabler::Enabling;
-using motor_enabler::Failed;
-using motor_enabler::MotorsEnabled;
-using motor_enabler::Ready;
-using motor_enabler::Retry;
+using namespace motor_enabler;  // NOLINT(build/namespaces)
 
 class FakePorts : public motor_enabler::Ports
 {

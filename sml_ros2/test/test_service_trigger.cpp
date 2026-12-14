@@ -200,4 +200,11 @@ TEST_F(ServiceTriggerTest, DoesNothingOnceTheMachineIsGone)
 
   EXPECT_TRUE(machine_.events.empty());
 }
+TEST(ServiceFailureReason, NamesEveryReason)
+{
+  using sml_ros2::ServiceFailureReason;
+
+  EXPECT_STREQ(sml_ros2::to_string(ServiceFailureReason::Unavailable), "unavailable");
+  EXPECT_STREQ(sml_ros2::to_string(ServiceFailureReason::TimedOut), "timed out");
+}
 }  // namespace

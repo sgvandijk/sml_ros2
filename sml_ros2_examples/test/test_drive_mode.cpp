@@ -22,13 +22,7 @@
 namespace
 {
 using boost::sml::state;
-using drive_mode::Autonomous;
-using drive_mode::Disengage;
-using drive_mode::Engage;
-using drive_mode::Manual;
-using drive_mode::Pause;
-using drive_mode::Paused;
-using drive_mode::Resume;
+using namespace drive_mode;  // NOLINT(build/namespaces)
 
 class FakePorts : public drive_mode::Ports
 {

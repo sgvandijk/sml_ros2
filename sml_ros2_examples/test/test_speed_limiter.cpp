@@ -26,12 +26,7 @@
 
 namespace
 {
-using speed_limiter::Clear;
-using speed_limiter::ObstacleClose;
-using speed_limiter::ObstacleNear;
-using speed_limiter::PathClear;
-using speed_limiter::Slow;
-using speed_limiter::Stopped;
+using namespace speed_limiter;  // NOLINT(build/namespaces)
 
 class FakePorts : public speed_limiter::Ports
 {

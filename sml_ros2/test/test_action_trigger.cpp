@@ -247,4 +247,14 @@ TEST_F(ActionTriggerTest, SendsWhatTheBuilderMapsOutcomesAndFeedbackTo)
   EXPECT_EQ(std::any_cast<Progress>(machine_.events[0]).length, 2U);
   EXPECT_NO_THROW(std::any_cast<Done>(machine_.events[1]));
 }
+TEST(ActionFailureReason, NamesEveryReason)
+{
+  using sml_ros2::ActionFailureReason;
+
+  EXPECT_STREQ(sml_ros2::to_string(ActionFailureReason::Unavailable), "unavailable");
+  EXPECT_STREQ(sml_ros2::to_string(ActionFailureReason::Rejected), "rejected");
+  EXPECT_STREQ(sml_ros2::to_string(ActionFailureReason::Aborted), "aborted");
+  EXPECT_STREQ(sml_ros2::to_string(ActionFailureReason::Canceled), "canceled");
+  EXPECT_STREQ(sml_ros2::to_string(ActionFailureReason::TimedOut), "timed out");
+}
 }  // namespace

@@ -12,74 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <chrono>
+#include "motor_enabler_node.hpp"
+
 #include <memory>
-#include <variant>
 
 #include "rclcpp/rclcpp.hpp"
-#include "sml_ros2/introspection.hpp"
-#include "sml_ros2/machine.hpp"
-#include "sml_ros2/service_trigger.hpp"
-#include "sml_ros2_examples/motor_enabler.hpp"
-#include "std_srvs/srv/set_bool.hpp"
-
-namespace
-{
-using namespace std::chrono_literals;
-using std_srvs::srv::SetBool;
-
-// Calls the motor driver's `motor_driver/enable` service and implements the
-// machine's ports.
-class MotorEnablerNode : public rclcpp::Node, public motor_enabler::Ports
-{
-public:
-  MotorEnablerNode()
-  : Node{"motor_enabler"},
-    call_timeout_{declare_parameter("call_timeout", 1.0)},
-    machine_{*this, *this},
-    enable_{
-      machine_, *this, "motor_driver/enable",
-      sml_ros2::ServiceEvents<SetBool>{}
-        .on_response(
-          [this](SetBool::Response const & response)
-            -> std::variant<motor_enabler::MotorsEnabled, motor_enabler::EnableFailed> {
-            if (response.success) {
-              return motor_enabler::MotorsEnabled{};
-            }
-            RCLCPP_WARN(get_logger(), "Motor driver refused: %s", response.message.c_str());
-            return motor_enabler::EnableFailed{};
-          })
-        .on_failed([this](sml_ros2::ServiceFailed<SetBool> const & failure) {
-          RCLCPP_WARN(
-            get_logger(), "Motor driver %s",
-            failure.reason == sml_ros2::ServiceFailureReason::Unavailable ? "not available"
-                                                                          : "did not answer");
-          return motor_enabler::EnableFailed{};
-        })}
-  {
-    machine_.timeout<motor_enabler::Failed, motor_enabler::Retry>(
-      std::chrono::duration<double>{declare_parameter("retry_delay", 2.0)});
-    sml_ros2::publish_status(machine_, *this, "~/state", 1s);
-    sml_ros2::serve_description(machine_, *this);
-    machine_.start();
-  }
-
-  void request_enable() override
-  {
-    enable_.call(SetBool::Request{}.set__data(true), call_timeout_);
-  }
-
-private:
-  std::chrono::duration<double> call_timeout_;
-  sml_ros2::Machine<motor_enabler::MotorEnabler, motor_enabler::Ports> machine_;
-  sml_ros2::ServiceTrigger<SetBool> enable_;
-};
-}  // namespace
 
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<MotorEnablerNode>());
+  rclcpp::spin(std::make_shared<motor_enabler::MotorEnablerNode>());
   rclcpp::shutdown();
   return 0;
 }
