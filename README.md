@@ -378,5 +378,7 @@ Tests come at two levels:
 
 ## Caveats
 
-- If an action server dies during a goal, rclcpp keeps that goal's handle, a few hundred bytes,
-  until the trigger's machine is destroyed.
+- An action server that disappears during a goal is noticed by checking the ROS graph every
+  second while the goal is active. The goal fails as `Unavailable` about two seconds after the
+  server goes.
+- A service server that disappears during a call is not noticed. Give calls a timeout.

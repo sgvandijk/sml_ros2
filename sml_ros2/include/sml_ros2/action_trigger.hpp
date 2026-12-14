@@ -96,6 +96,11 @@ struct ActionEvents
 // Only the current goal produces events: a new goal or cancel() cancels the
 // earlier goal on the server and drops whatever it still sends.
 //
+// A server that disappears while a goal is active would never send its
+// result. The trigger checks for the server every second while a goal is
+// active, and fails the goal as Unavailable once it has been missing for two
+// checks in a row.
+//
 // The machine owns the client. A trigger used after its machine is gone does
 // nothing.
 template <class Action>
@@ -110,10 +115,13 @@ public:
   ActionTrigger(Machine & machine, Node & node, std::string const & name, Events events = {})
   {
     auto const core = std::make_shared<Core>(node, machine.callback_group());
-    core->client = rclcpp_action::create_client<Action>(
-      node.get_node_base_interface(), node.get_node_graph_interface(),
-      node.get_node_logging_interface(), node.get_node_waitables_interface(), name,
-      machine.callback_group());
+    core->make_client =
+      [base = node.get_node_base_interface(), graph = node.get_node_graph_interface(),
+       logging = node.get_node_logging_interface(), waitables = node.get_node_waitables_interface(),
+       name, group = machine.callback_group()] {
+        return rclcpp_action::create_client<Action>(base, graph, logging, waitables, name, group);
+      };
+    core->client = core->make_client();
     auto const ref = detail::MachineAccess::ref(machine);
     core->on_succeeded = [ref, map = std::move(events.map_success)](Result const & r) {
       ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, r); });
@@ -154,7 +162,11 @@ public:
   bool is_ready() const
   {
     auto const core = core_.lock();
-    return core && core->client->action_server_is_ready();
+    if (!core) {
+      return false;
+    }
+    auto const lock = std::lock_guard{core->mutex};
+    return core->client->action_server_is_ready();
   }
 
 private:
@@ -213,6 +225,11 @@ private:
           }
         });
       }
+      watch = timers.every_steady(std::chrono::seconds{1}, [weak, id] {
+        if (auto const self = weak.lock()) {
+          self->check_server(id);
+        }
+      });
     }
 
     void accept(std::uint64_t id, typename GoalHandle::SharedPtr handle)
@@ -275,6 +292,30 @@ private:
       }
     }
 
+    // Two misses in a row, so that a brief gap in discovery does not fail a
+    // goal that is fine
+    void check_server(std::uint64_t id)
+    {
+      {
+        auto const lock = std::lock_guard{mutex};
+        if (id != generation) {
+          return;
+        }
+        if (client->action_server_is_ready()) {
+          missed_checks = 0;
+          return;
+        }
+        if (++missed_checks < 2) {
+          return;
+        }
+        end_current();
+        // The client holds on to the lost goal's result request, and through
+        // it the goal, until the client is destroyed
+        client = make_client();
+      }
+      on_failure({ActionFailureReason::Unavailable, {}});
+    }
+
     // Runs `then` and returns true if `id` is the current goal, so the
     // callbacks of earlier goals do nothing
     template <class Then>
@@ -303,8 +344,11 @@ private:
     {
       ++generation;
       goal_handle.reset();
-      if (timer) {
-        timer->cancel();
+      missed_checks = 0;
+      for (auto const & t : {timer, watch}) {
+        if (t) {
+          t->cancel();
+        }
       }
     }
 
@@ -318,6 +362,7 @@ private:
     }
 
     detail::Timers timers;
+    std::function<typename Client::SharedPtr()> make_client;
     typename Client::SharedPtr client;
     std::function<void(Result const &)> on_succeeded;
     std::function<void(ActionFailed<Action> const &)> on_failure;
@@ -327,6 +372,8 @@ private:
     std::uint64_t generation = 0;
     typename GoalHandle::SharedPtr goal_handle;
     rclcpp::TimerBase::SharedPtr timer;
+    rclcpp::TimerBase::SharedPtr watch;
+    int missed_checks = 0;
   };
 
   std::weak_ptr<Core> core_;

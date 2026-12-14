@@ -51,6 +51,15 @@ public:
       node_base_, node_timers_, clock_, to_ros(period), std::move(fn), group_);
   }
 
+  // Every `period` of wall time, for checks that must go on while simulated
+  // time stands still
+  rclcpp::TimerBase::SharedPtr every_steady(
+    std::chrono::duration<double> period, std::function<void()> fn) const
+  {
+    return rclcpp::create_timer(
+      node_base_, node_timers_, steady_clock_, to_ros(period), std::move(fn), group_);
+  }
+
   // Once, after `delay` of the node's clock
   rclcpp::TimerBase::SharedPtr after(
     std::chrono::duration<double> delay, std::function<void()> fn) const

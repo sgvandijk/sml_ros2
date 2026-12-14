@@ -158,6 +158,67 @@ TEST_F(ActionTriggerTest, ReportsAGoalCanceledBySomeoneElse)
   EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Canceled);
 }
 
+TEST_F(ActionTriggerTest, ReportsAServerThatDisappearsMidGoalAsUnavailable)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  goals_.clear();
+  server_.reset();
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  auto const & event =
+    std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
+  EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Unavailable);
+}
+
+TEST_F(ActionTriggerTest, SendsGoalsAgainOnceALostServerIsBack)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+  goals_.clear();
+  server_.reset();
+  spin_until([this] { return !machine_.events.empty(); });
+  machine_.events.clear();
+
+  serve();
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+  goals_[0]->succeed(result({0, 1, 1}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NO_THROW(
+    std::any_cast<sml_ros2::ActionSucceeded<Fibonacci> const &>(machine_.events.front()));
+}
+
+TEST_F(ActionTriggerTest, KeepsALongGoalWhileItsServerIsThere)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+
+  spin_for(3500ms);
+  auto const events_while_running = machine_.events.size();
+  goals_[0]->succeed(result({0, 1, 1}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  EXPECT_EQ(events_while_running, 0U);
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NO_THROW(
+    std::any_cast<sml_ros2::ActionSucceeded<Fibonacci> const &>(machine_.events.front()));
+}
+
 TEST_F(ActionTriggerTest, TimesOutAndCancelsTheGoalAfterTheDeadline)
 {
   serve();
