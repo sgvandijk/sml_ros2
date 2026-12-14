@@ -41,7 +41,7 @@ auto clear_events(rclcpp::Logger const & logger)
     });
 }
 
-// Takes goals on `goal_pose`, sends them to Nav2's `navigate_to_pose` action,
+// Takes goals on `~/goal`, sends them to Nav2's `navigate_to_pose` action,
 // and clears Nav2's costmaps between tries.
 class RecoveryNode : public rclcpp::Node, public Ports
 {
@@ -69,7 +69,7 @@ public:
       machine_, *this, "global_costmap/clear_entirely_global_costmap", clear_events(get_logger())}
   {
     sml_ros2::bind_subscription<PoseStamped>(
-      machine_, *this, "goal_pose", 10, [this](PoseStamped const & goal) {
+      machine_, *this, "~/goal", 10, [this](PoseStamped const & goal) {
         goal_ = goal;
         return GoalReceived{};
       });

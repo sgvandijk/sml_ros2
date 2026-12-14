@@ -201,9 +201,14 @@ With lambdas:
 
 | Name | Type | |
 | --- | --- | --- |
-| `goal_pose` | `geometry_msgs/PoseStamped` | in |
+| `~/goal` | `geometry_msgs/PoseStamped` | in |
 | `navigate_to_pose` | `nav2_msgs/NavigateToPose` | action it calls |
 | `local_costmap/clear_entirely_local_costmap` | `nav2_msgs/ClearEntireCostmap` | service it calls |
 | `global_costmap/clear_entirely_global_costmap` | `nav2_msgs/ClearEntireCostmap` | service it calls |
 
 Parameters: `max_retries` (2), `clear_timeout` (5.0 s).
+
+Goals come in on `~/goal` rather than `goal_pose`, because Nav2's `bt_navigator` already listens
+on `goal_pose` and would navigate to every goal twice. Nav2's own behaviour tree also retries
+inside `navigate_to_pose`, by clearing costmaps, spinning and backing up, so this machine only
+sees a failure once those are used up. In a real robot, pick one place for recovery.
