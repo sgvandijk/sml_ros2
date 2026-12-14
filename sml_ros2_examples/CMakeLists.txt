@@ -7,6 +7,7 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(boost_sml_vendor REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -39,8 +40,12 @@ add_executable(battery_manager src/battery_manager_node.cpp)
 target_link_libraries(battery_manager
   example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS})
 
+add_executable(recovery src/recovery_node.cpp)
+target_link_libraries(recovery
+  example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${geometry_msgs_TARGETS} ${nav2_msgs_TARGETS})
+
 install(
-  TARGETS speed_limiter drive_mode motor_enabler docking_server battery_manager
+  TARGETS speed_limiter drive_mode motor_enabler docking_server battery_manager recovery
   DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -63,6 +68,9 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_battery_manager test/test_battery_manager.cpp)
   target_link_libraries(test_battery_manager example_machines)
+
+  ament_add_gtest(test_recovery test/test_recovery.cpp)
+  target_link_libraries(test_recovery example_machines sml_ros2::sml_ros2)
 
   # The nodes' wiring, against fake servers
   ament_add_gtest(test_battery_manager_node test/test_battery_manager_node.cpp)

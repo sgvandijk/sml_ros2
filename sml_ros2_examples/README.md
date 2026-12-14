@@ -1,0 +1,209 @@
+# sml_ros2_examples
+
+Six small robot nodes, each built on sml_ros2 and each showing a different part of it. Every
+example has the same layout:
+
+- a state machine header in `include/sml_ros2_examples/`, plain C++ without ROS;
+- a node in `src/` that wires it to ROS and implements its ports;
+- tests in `test/` for the table, and for two of the nodes also for the wiring.
+
+Every node publishes its state on `~/state` and serves its diagram on `~/describe`:
+
+```sh
+ros2 run sml_ros2_examples speed_limiter
+ros2 topic echo /speed_limiter/state
+ros2 service call /speed_limiter/describe sml_ros2_interfaces/srv/DescribeStateMachine
+```
+
+The diagrams below come from that service. The guards and actions are named function objects, so
+the diagrams show their names; [recovery](#recovery) compares this with lambdas.
+
+| Example | Inputs | Outputs | Also shows |
+| --- | --- | --- | --- |
+| [speed_limiter](#speed_limiter) | subscription | publisher | variant mapper, context |
+| [drive_mode](#drive_mode) | services | publisher | accepting or rejecting requests |
+| [motor_enabler](#motor_enabler) | — | service call | failure mapping, retry timeout, node test |
+| [docking_server](#docking_server) | subscription, offered action | action result and feedback | state hooks, cancel requests |
+| [battery_manager](#battery_manager) | subscription | action call | deadline, feedback, node test |
+| [recovery](#recovery) | subscription | action call, service calls | guards, structs vs lambdas |
+
+## speed_limiter
+
+Limits the robot's speed by how close the nearest obstacle is. It cruises while the path is
+clear, slows down when an obstacle is near, and stops when one is close.
+
+![speed_limiter state machine](doc/speed_limiter.svg)
+
+- **Subscription with a mapper.** A `sensor_msgs/Range` on `range` goes through `classify`, which
+  returns a `std::variant` of `PathClear`, `ObstacleNear` or `ObstacleClose`.
+- **Entry actions** set the speed limit, so every way into a state publishes the right limit.
+- **Context.** The distances and speeds are parameters, held in a `Context` that the machine's
+  actions read.
+- **Failing safe.** An invalid reading, such as NaN, counts as an obstacle close by.
+
+| Topic | Type | |
+| --- | --- | --- |
+| `range` | `sensor_msgs/Range` | in |
+| `max_speed` | `std_msgs/Float64` | out, latched |
+
+Parameters: `near_distance` (2.0 m), `close_distance` (0.5 m), `cruise_speed` (1.5 m/s),
+`slow_speed` (0.3 m/s).
+
+## drive_mode
+
+Decides whether the robot's autonomy stack may drive. An operator switches between manual,
+autonomous and paused through services.
+
+![drive_mode state machine](doc/drive_mode.svg)
+
+- **Services as events.** Four `std_srvs/Trigger` services each send one event, through
+  `bind_service`.
+- **Rejecting requests.** The response's `success` says whether the event caused a transition, so
+  resuming while in manual mode is refused without any extra code.
+
+| Name | Type | |
+| --- | --- | --- |
+| `~/engage`, `~/pause`, `~/resume`, `~/disengage` | `std_srvs/Trigger` | services |
+| `autonomy_enabled` | `std_msgs/Bool` | out, latched |
+
+## motor_enabler
+
+Brings up the motors at startup by asking the motor driver to enable them, and retries until it
+succeeds.
+
+![motor_enabler state machine](doc/motor_enabler.svg)
+
+- **Service trigger.** The port `request_enable` calls `motor_driver/enable` through a
+  `ServiceTrigger`, with a timeout.
+- **Mapping outcomes.** A response becomes `MotorsEnabled` or `EnableFailed`, depending on its
+  `success` field. A missing driver or a call that times out also becomes `EnableFailed`, so the
+  table needs one failure row. The node logs the reason.
+- **Retry with a timeout.** `timeout<Failed, Retry>` sends `Retry` after a while in `Failed`.
+- **Node test.** `test_motor_enabler_node` runs the real node against a `FakeService`. It checks
+  that the node becomes ready, keeps asking while the driver refuses, and keeps asking when the
+  driver does not answer.
+
+| Name | Type | |
+| --- | --- | --- |
+| `motor_driver/enable` | `std_srvs/SetBool` | service it calls |
+
+Parameters: `call_timeout` (1.0 s), `retry_delay` (2.0 s).
+
+## docking_server
+
+Offers Nav2's `DockRobot` action. Docking succeeds once the charging contacts close, fails if that
+takes too long, and succeeds at once if the robot is already docked.
+
+![docking_server state machine](doc/docking_server.svg)
+
+- **Action server.** Goals and cancel requests on `dock_robot` become `DockRequested` and
+  `CancelDocking`. The table accepts a cancel only while docking.
+- **Ending goals from ports.** `report_docked`, `report_timed_out` and `report_canceled` end the
+  goal as succeeded, aborted with `FAILED_TO_CHARGE`, or canceled.
+- **Internal transition.** `Docked + DockRequested / report_docked` answers a request while
+  already docked, without leaving the state.
+- **Exit action.** Leaving `Docking`, however it happens, stops the approach controller.
+- **State hooks.** `timeout<Docking, DockingTimedOut>` gives up after `docking_timeout`,
+  `on_enter<Docking>` notes the start time, and `while_in<Docking>` publishes feedback every
+  0.5 s.
+
+| Name | Type | |
+| --- | --- | --- |
+| `dock_robot` | `nav2_msgs/DockRobot` | action it offers |
+| `charging` | `std_msgs/Bool` | in, latched |
+| `dock_approach/enable` | `std_msgs/Bool` | out, latched |
+
+Parameters: `docking_timeout` (30.0 s).
+
+## battery_manager
+
+Sends the robot to its charger when the battery runs low, and back to work once it is full. If
+docking fails, the robot keeps working, and the next low reading tries again.
+
+![battery_manager state machine](doc/battery_manager.svg)
+
+- **Action trigger.** The port `dock` sends a `DockRobot` goal with a deadline. Success becomes
+  `DockingSucceeded`; any failure becomes `DockingFailed`, logged with its reason.
+- **Feedback.** A mapper that returns nothing logs the docking time from the feedback, without
+  sending an event.
+- **Classifying a continuous value.** The battery charge goes through `classify` into `BatteryLow`,
+  `BatteryNormal` or `BatteryFull`; the table ignores the ones that don't matter in a state.
+- **Node test.** `test_battery_manager_node` runs the real node against a `FakeActionServer`. It
+  checks the goal it sends, that a successful dock leads to `Charging`, and that an aborted one
+  leads back to `Working`.
+
+| Name | Type | |
+| --- | --- | --- |
+| `battery_state` | `sensor_msgs/BatteryState` | in |
+| `dock_robot` | `nav2_msgs/DockRobot` | action it calls |
+
+Parameters: `low_level` (0.2), `full_level` (0.95), `dock_id` (`home_dock`),
+`docking_deadline` (60.0 s).
+
+### Running the two together
+
+`battery_manager` and `docking_server` talk over `dock_robot`. In three terminals:
+
+```sh
+ros2 run sml_ros2_examples docking_server
+ros2 run sml_ros2_examples battery_manager
+ros2 topic pub --once /battery_state sensor_msgs/msg/BatteryState "{percentage: 0.1}"
+```
+
+The battery manager sends a dock goal, and the docking server starts its approach. Report closed
+charging contacts to finish docking:
+
+```sh
+ros2 topic pub --once /charging std_msgs/msg/Bool "{data: true}"
+```
+
+Without that message, the docking server gives up after 30 s and the battery manager goes back to
+`Working`.
+
+## recovery
+
+Recovers when the robot fails to reach a goal. The first failure clears the local costmap and tries
+again, later failures clear the global costmap, and once the retries are used up the robot gives up
+on the goal. A new goal starts over with all retries.
+
+The same table is written twice in `recovery.hpp`: once with named structs, which the node runs,
+and once with lambdas. One test runs every scenario on both, so they behave the same. Their
+diagrams differ:
+
+With structs:
+
+![recovery state machine with structs](doc/recovery_structs.svg)
+
+With lambdas:
+
+![recovery state machine with lambdas](doc/recovery_lambdas.svg)
+
+- **Guards.** `RetriesLeft` and `IsFirstFailure` read a `Retries` counter that the machine owns as
+  a dependency, and the actions `UseRetry` and `ResetRetries` change it.
+- **Combining guards and actions.** `[RetriesLeft && !IsFirstFailure]` and
+  `/ (UseRetry, ClearCostmap)`. The three `NavigationFailed` rows have guards that exclude each
+  other, so the diagram is clear without knowing that SML tries rows in order.
+- **Structs or lambdas.**
+
+  | | Structs | Lambdas |
+  | --- | --- | --- |
+  | Diagrams | show the name, such as `RetriesLeft` | show `guard` and `action` |
+  | Debug logs | show the name | show the compiler's name for the lambda |
+  | Settings | `ClearCostmap{Costmap::Local}`; the diagram shows only `ClearCostmap` | one lambda per setting |
+  | Testing one on its own | call it with a fake `Ports` | only through the machine |
+  | Reuse in other tables | yes | no |
+  | Where the code is | apart from the table, and longer | next to the table |
+
+  Structs suit tables that others read as diagrams; lambdas suit quick sketches.
+- **Two kinds of trigger.** Goals go out through an `ActionTrigger` for Nav2's `NavigateToPose`,
+  and the costmaps are cleared through two `ServiceTrigger`s. A failed clear is logged and the
+  robot tries again regardless.
+
+| Name | Type | |
+| --- | --- | --- |
+| `goal_pose` | `geometry_msgs/PoseStamped` | in |
+| `navigate_to_pose` | `nav2_msgs/NavigateToPose` | action it calls |
+| `local_costmap/clear_entirely_local_costmap` | `nav2_msgs/ClearEntireCostmap` | service it calls |
+| `global_costmap/clear_entirely_global_costmap` | `nav2_msgs/ClearEntireCostmap` | service it calls |
+
+Parameters: `max_retries` (2), `clear_timeout` (5.0 s).
