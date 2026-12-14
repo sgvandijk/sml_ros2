@@ -44,8 +44,13 @@ add_executable(recovery src/recovery_node.cpp)
 target_link_libraries(recovery
   example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${geometry_msgs_TARGETS} ${nav2_msgs_TARGETS})
 
+add_executable(patrol src/patrol_node.cpp)
+target_link_libraries(patrol
+  example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${geometry_msgs_TARGETS} ${nav2_msgs_TARGETS}
+  ${sensor_msgs_TARGETS} ${std_srvs_TARGETS})
+
 install(
-  TARGETS speed_limiter drive_mode motor_enabler docking_server battery_manager recovery
+  TARGETS speed_limiter drive_mode motor_enabler docking_server battery_manager recovery patrol
   DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -72,6 +77,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_recovery test/test_recovery.cpp)
   target_link_libraries(test_recovery example_machines sml_ros2::sml_ros2)
 
+  ament_add_gtest(test_patrol test/test_patrol.cpp)
+  target_link_libraries(test_patrol example_machines sml_ros2::sml_ros2)
+
   # The nodes' wiring, against fake servers
   ament_add_gtest(test_battery_manager_node test/test_battery_manager_node.cpp)
   target_include_directories(test_battery_manager_node PRIVATE src)
@@ -82,6 +90,12 @@ if(BUILD_TESTING)
   target_include_directories(test_motor_enabler_node PRIVATE src)
   target_link_libraries(test_motor_enabler_node
     example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${std_srvs_TARGETS})
+
+  ament_add_gtest(test_patrol_node test/test_patrol_node.cpp)
+  target_include_directories(test_patrol_node PRIVATE src)
+  target_link_libraries(test_patrol_node
+    example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${geometry_msgs_TARGETS}
+    ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS} ${std_srvs_TARGETS})
 endif()
 
 ament_package()

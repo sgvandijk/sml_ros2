@@ -1,11 +1,11 @@
 # sml_ros2_examples
 
-Six small robot nodes, each built on sml_ros2 and each showing a different part of it. Every
+Seven small robot nodes, each built on sml_ros2 and each showing a different part of it. Every
 example has the same layout:
 
 - a state machine header in `include/sml_ros2_examples/`, plain C++ without ROS;
 - a node in `src/` that wires it to ROS and implements its ports;
-- tests in `test/` for the table, and for two of the nodes also for the wiring.
+- tests in `test/` for the table, and for three of the nodes also for the wiring.
 
 Every node publishes its state on `~/state` and serves its diagram on `~/describe`:
 
@@ -26,6 +26,7 @@ the diagrams show their names; [recovery](#recovery) compares this with lambdas.
 | [docking_server](#docking_server) | subscription, offered action | action result and feedback | state hooks, cancel requests |
 | [battery_manager](#battery_manager) | subscription | action call | deadline, feedback, node test |
 | [recovery](#recovery) | subscription | action call, service calls | guards, structs vs lambdas |
+| [patrol](#patrol) | offered action, subscription | action call, service call | composite state, event data, node test |
 
 ## speed_limiter
 
@@ -212,3 +213,45 @@ Goals come in on `~/goal` rather than `goal_pose`, because Nav2's `bt_navigator`
 on `goal_pose` and would navigate to every goal twice. Nav2's own behaviour tree also retries
 inside `navigate_to_pose`, by clearing costmaps, spinning and backing up, so this machine only
 sees a failure once those are used up. In a real robot, pick one place for recovery.
+
+## patrol
+
+Drives a route of waypoints on request. When the battery runs low on the way, the robot drives to
+its charger, switches it on, and carries on to the waypoint it was heading for once the battery is
+full. It brings together everything the other examples show one at a time.
+
+![patrol state machine](doc/patrol.svg)
+
+- **Offered and called actions together.** Goals on `patrol`, a Nav2 `FollowWaypoints` action,
+  start a patrol; the node drives each leg through `navigate_to_pose`. Reaching the last waypoint,
+  a cancel request and every failure end the patrol goal from a table action.
+- **Composite state.** `OnPatrol` holds `Driving`, `ToCharger` and `Charging`. Events it doesn't
+  handle go on to the outer table, so one row each covers a cancel request or a failure in any of
+  them. A new patrol always starts in `Driving`.
+- **Event data in guards and actions.** `BatteryReading` carries the charge, which the guards
+  `IsLow` and `IsFull` compare with the `Levels` from the parameters. `PatrolRequested` carries the
+  number of waypoints, which `StartRoute` stores in the `Route`.
+- **The same event, two meanings.** `NavigationSucceeded` moves on to the next waypoint in
+  `Driving`, but means "at the charger" in `ToCharger`. The guards `[more]` and `[last]` on the
+  diagram are `MoreWaypoints` and `!MoreWaypoints`.
+- **Mapping a service response.** `charger/enable` answers with a `success` field. Only a refusal,
+  or a call that fails, becomes `ChargerFailed`; the mapper returns an empty `std::optional`
+  otherwise.
+- **State hooks.** `while_in<OnPatrol>` publishes the current waypoint as feedback every second,
+  and `timeout<Charging, ChargingTimedOut>` gives up on a charger that never fills the battery.
+- **Node test.** `test_patrol_node` runs the real node against a fake Nav2 and a fake charger. It
+  checks that the node drives the route and succeeds, that it charges and then carries on to the
+  same waypoint, that a refusing charger aborts the patrol, and that an empty route is rejected.
+
+| Name | Type | |
+| --- | --- | --- |
+| `patrol` | `nav2_msgs/FollowWaypoints` | action it offers |
+| `battery_state` | `sensor_msgs/BatteryState` | in |
+| `navigate_to_pose` | `nav2_msgs/NavigateToPose` | action it calls |
+| `charger/enable` | `std_srvs/SetBool` | service it calls |
+
+Parameters: `low_level` (0.2), `full_level` (0.95), `charger.x`, `charger.y`, `charger.yaw`
+(0.0), `charger.frame_id` (`map`), `charger_timeout` (5.0 s), `charging_timeout` (3600.0 s).
+
+A patrol drives its route once, from the first waypoint. Goals that ask for loops or a later start
+are rejected, as are goals without waypoints.
