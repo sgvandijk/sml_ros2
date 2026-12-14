@@ -54,6 +54,12 @@ public:
   virtual void request_enable() = 0;
 };
 
+// Actions
+struct RequestEnable
+{
+  void operator()(Ports & ports) const { ports.request_enable(); }
+};
+
 struct MotorEnabler
 {
   auto operator()() const
@@ -62,11 +68,9 @@ struct MotorEnabler
     using boost::sml::on_entry;
     using boost::sml::state;
 
-    auto const request_enable = [](Ports & ports) { ports.request_enable(); };
-
     // clang-format off
     return boost::sml::make_transition_table(
-      *state<Enabling> + on_entry<boost::sml::_> / request_enable,
+      *state<Enabling> + on_entry<boost::sml::_> / RequestEnable{},
       state<Enabling> + event<MotorsEnabled> = state<Ready>,
       state<Enabling> + event<EnableFailed> = state<Failed>,
 

@@ -79,6 +79,20 @@ inline std::variant<PathClear, ObstacleNear, ObstacleClose> classify(
   return PathClear{};
 }
 
+// Actions
+struct LimitToCruiseSpeed
+{
+  void operator()(Ports & ports, Context const & ctx) const { ports.limit_speed(ctx.cruise_speed); }
+};
+struct LimitToSlowSpeed
+{
+  void operator()(Ports & ports, Context const & ctx) const { ports.limit_speed(ctx.slow_speed); }
+};
+struct Stop
+{
+  void operator()(Ports & ports) const { ports.limit_speed(0.0); }
+};
+
 struct SpeedLimiter
 {
   auto operator()() const
@@ -87,26 +101,17 @@ struct SpeedLimiter
     using boost::sml::on_entry;
     using boost::sml::state;
 
-    // actions
-    auto const cruise = [](Ports & ports, Context const & ctx) {
-      ports.limit_speed(ctx.cruise_speed);
-    };
-    auto const slow_down = [](Ports & ports, Context const & ctx) {
-      ports.limit_speed(ctx.slow_speed);
-    };
-    auto const stop = [](Ports & ports) { ports.limit_speed(0.0); };
-
     // clang-format off
     return boost::sml::make_transition_table(
-      *state<Clear> + on_entry<boost::sml::_> / cruise,
+      *state<Clear> + on_entry<boost::sml::_> / LimitToCruiseSpeed{},
       state<Clear> + event<ObstacleNear> = state<Slow>,
       state<Clear> + event<ObstacleClose> = state<Stopped>,
 
-      state<Slow> + on_entry<boost::sml::_> / slow_down,
+      state<Slow> + on_entry<boost::sml::_> / LimitToSlowSpeed{},
       state<Slow> + event<PathClear> = state<Clear>,
       state<Slow> + event<ObstacleClose> = state<Stopped>,
 
-      state<Stopped> + on_entry<boost::sml::_> / stop,
+      state<Stopped> + on_entry<boost::sml::_> / Stop{},
       state<Stopped> + event<ObstacleNear> = state<Slow>,
       state<Stopped> + event<PathClear> = state<Clear>
     );

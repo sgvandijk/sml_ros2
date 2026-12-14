@@ -56,6 +56,16 @@ public:
   virtual void enable_autonomy(bool enabled) = 0;
 };
 
+// Actions
+struct EnableAutonomy
+{
+  void operator()(Ports & ports) const { ports.enable_autonomy(true); }
+};
+struct DisableAutonomy
+{
+  void operator()(Ports & ports) const { ports.enable_autonomy(false); }
+};
+
 struct DriveMode
 {
   auto operator()() const
@@ -64,19 +74,16 @@ struct DriveMode
     using boost::sml::on_entry;
     using boost::sml::state;
 
-    auto const enable = [](Ports & ports) { ports.enable_autonomy(true); };
-    auto const disable = [](Ports & ports) { ports.enable_autonomy(false); };
-
     // clang-format off
     return boost::sml::make_transition_table(
-      *state<Manual> + on_entry<boost::sml::_> / disable,
+      *state<Manual> + on_entry<boost::sml::_> / DisableAutonomy{},
       state<Manual> + event<Engage> = state<Autonomous>,
 
-      state<Autonomous> + on_entry<boost::sml::_> / enable,
+      state<Autonomous> + on_entry<boost::sml::_> / EnableAutonomy{},
       state<Autonomous> + event<Pause> = state<Paused>,
       state<Autonomous> + event<Disengage> = state<Manual>,
 
-      state<Paused> + on_entry<boost::sml::_> / disable,
+      state<Paused> + on_entry<boost::sml::_> / DisableAutonomy{},
       state<Paused> + event<Resume> = state<Autonomous>,
       state<Paused> + event<Disengage> = state<Manual>
     );

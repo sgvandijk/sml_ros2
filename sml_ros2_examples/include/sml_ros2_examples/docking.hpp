@@ -64,6 +64,28 @@ public:
   virtual void report_canceled() = 0;
 };
 
+// Actions
+struct StartApproach
+{
+  void operator()(Ports & ports) const { ports.approach_dock(true); }
+};
+struct StopApproach
+{
+  void operator()(Ports & ports) const { ports.approach_dock(false); }
+};
+struct ReportDocked
+{
+  void operator()(Ports & ports) const { ports.report_docked(); }
+};
+struct ReportTimedOut
+{
+  void operator()(Ports & ports) const { ports.report_timed_out(); }
+};
+struct ReportCanceled
+{
+  void operator()(Ports & ports) const { ports.report_canceled(); }
+};
+
 struct Dock
 {
   auto operator()() const
@@ -73,24 +95,18 @@ struct Dock
     using boost::sml::on_exit;
     using boost::sml::state;
 
-    auto const start_approach = [](Ports & ports) { ports.approach_dock(true); };
-    auto const stop_approach = [](Ports & ports) { ports.approach_dock(false); };
-    auto const report_docked = [](Ports & ports) { ports.report_docked(); };
-    auto const report_timed_out = [](Ports & ports) { ports.report_timed_out(); };
-    auto const report_canceled = [](Ports & ports) { ports.report_canceled(); };
-
     // clang-format off
     return boost::sml::make_transition_table(
       *state<Undocked> + event<DockRequested> = state<Docking>,
       state<Undocked> + event<ChargingStarted> = state<Docked>,
 
-      state<Docking> + on_entry<boost::sml::_> / start_approach,
-      state<Docking> + on_exit<boost::sml::_> / stop_approach,
-      state<Docking> + event<ChargingStarted> / report_docked = state<Docked>,
-      state<Docking> + event<DockingTimedOut> / report_timed_out = state<Undocked>,
-      state<Docking> + event<CancelDocking> / report_canceled = state<Undocked>,
+      state<Docking> + on_entry<boost::sml::_> / StartApproach{},
+      state<Docking> + on_exit<boost::sml::_> / StopApproach{},
+      state<Docking> + event<ChargingStarted> / ReportDocked{} = state<Docked>,
+      state<Docking> + event<DockingTimedOut> / ReportTimedOut{} = state<Undocked>,
+      state<Docking> + event<CancelDocking> / ReportCanceled{} = state<Undocked>,
 
-      state<Docked> + event<DockRequested> / report_docked,
+      state<Docked> + event<DockRequested> / ReportDocked{},
       state<Docked> + event<ChargingStopped> = state<Undocked>
     );
     // clang-format on

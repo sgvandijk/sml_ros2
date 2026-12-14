@@ -80,6 +80,12 @@ inline std::variant<BatteryLow, BatteryNormal, BatteryFull> classify(
   return BatteryNormal{};
 }
 
+// Actions
+struct SendToDock
+{
+  void operator()(Ports & ports) const { ports.dock(); }
+};
+
 struct BatteryManager
 {
   auto operator()() const
@@ -88,13 +94,11 @@ struct BatteryManager
     using boost::sml::on_entry;
     using boost::sml::state;
 
-    auto const dock = [](Ports & ports) { ports.dock(); };
-
     // clang-format off
     return boost::sml::make_transition_table(
       *state<Working> + event<BatteryLow> = state<Docking>,
 
-      state<Docking> + on_entry<boost::sml::_> / dock,
+      state<Docking> + on_entry<boost::sml::_> / SendToDock{},
       state<Docking> + event<DockingSucceeded> = state<Charging>,
       state<Docking> + event<DockingFailed> = state<Working>,
 
