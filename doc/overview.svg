@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="950" height="440" viewBox="0 0 950 440">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#24292f"/></marker><marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker><marker id="arrow-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0969da"/></marker><marker id="arrow-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#bc4c00"/></marker><marker id="arrow-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8250df"/></marker></defs>
+<rect x="0.5" y="0.5" width="949" height="439" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#24292f">
+<rect x="240" y="20" width="685" height="310" rx="10" fill="none" stroke="#6e7781" stroke-dasharray="5 4"/>
+<text x="252" y="38" font-size="11" fill="#6e7781">node</text>
+<circle cx="297" cy="128" r="6" fill="#24292f"/><path d="M297 134 V156" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="262" y="160" width="70" height="34" rx="9" fill="#f6f8fa" stroke="#24292f" stroke-width="1.2"/><text x="297.0" y="181.5" text-anchor="middle" font-weight="600">Idle</text>
+<rect x="560" y="44" width="350" height="272" rx="12" fill="#fbfcfd" stroke="#24292f" stroke-width="1.2"/>
+<text x="572" y="63" font-weight="600">OnPatrol</text>
+<circle cx="655" cy="68" r="6" fill="#24292f"/><path d="M655 74 V86" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="580" y="90" width="150" height="64" rx="9" fill="#f6f8fa" stroke="#24292f" stroke-width="1.2"/><text x="655.0" y="108" text-anchor="middle" font-weight="600">Driving</text><line x1="580" y1="115" x2="730" y2="115" stroke="#d0d7de"/><text x="655.0" y="130" text-anchor="middle" font-size="10.5" word-spacing="2"><tspan fill="#bc4c00" font-weight="600">NavigationSucceeded</tspan> <tspan fill="#6e7781">[more]</tspan></text><text x="655.0" y="144" text-anchor="middle" font-size="10.5" word-spacing="2"><tspan fill="#6e7781">/</tspan> <tspan fill="#bc4c00" font-weight="600">NextWaypoint</tspan></text>
+<rect x="806" y="90" width="94" height="34" rx="9" fill="#f6f8fa" stroke="#24292f" stroke-width="1.2"/><text x="853.0" y="111.5" text-anchor="middle" font-weight="600">ToCharger</text>
+<rect x="806" y="240" width="94" height="34" rx="9" fill="#f6f8fa" stroke="#24292f" stroke-width="1.2"/><text x="853.0" y="261.5" text-anchor="middle" font-weight="600">Charging</text>
+<path d="M730 107 H802" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="768" y="72" text-anchor="middle" font-size="11" word-spacing="2"><tspan fill="#0969da" font-weight="600">BatteryReading</tspan> <tspan fill="#6e7781">[IsLow]</tspan></text>
+<text x="768" y="85" text-anchor="middle" font-size="11" word-spacing="2"><tspan fill="#6e7781">/</tspan> <tspan fill="#bc4c00" font-weight="600">GoToCharger</tspan></text>
+<path d="M853 124 V236" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="845" y="176" text-anchor="end" font-size="11" word-spacing="2"><tspan fill="#bc4c00" font-weight="600">NavigationSucceeded</tspan></text>
+<text x="845" y="190" text-anchor="end" font-size="11" word-spacing="2"><tspan fill="#6e7781">/</tspan> <tspan fill="#8250df" font-weight="600">EnableCharger</tspan></text>
+<path d="M806 257 H655 V158" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="730" y="276" text-anchor="middle" font-size="11" word-spacing="2"><tspan fill="#0969da" font-weight="600">BatteryReading</tspan> <tspan fill="#6e7781">[IsFull]</tspan></text>
+<text x="730" y="290" text-anchor="middle" font-size="11" word-spacing="2"><tspan fill="#6e7781">/</tspan> <tspan fill="#bc4c00" font-weight="600">ResumeRoute</tspan></text>
+<path d="M332 168 H556" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="446" y="160" text-anchor="middle" font-size="11" word-spacing="2"><tspan fill="#1a7f37" font-weight="600">PatrolRequested</tspan> <tspan fill="#6e7781">/</tspan> <tspan fill="#bc4c00" font-weight="600">StartRoute</tspan></text>
+<path d="M560 186 H336" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="446" y="203" text-anchor="middle" font-size="10.5" word-spacing="2"><tspan fill="#bc4c00" font-weight="600">NavigationSucceeded</tspan> <tspan fill="#6e7781">[last]</tspan> <tspan fill="#6e7781">/</tspan> <tspan fill="#1a7f37" font-weight="600">ReportDone</tspan></text>
+<text x="446" y="217" text-anchor="middle" font-size="10.5" word-spacing="2"><tspan fill="#1a7f37" font-weight="600">PatrolCanceled</tspan> <tspan fill="#6e7781">/</tspan> <tspan fill="#1a7f37" font-weight="600">ReportCanceled</tspan></text>
+<text x="446" y="231" text-anchor="middle" font-size="10.5" word-spacing="2"><tspan fill="#bc4c00" font-weight="600">NavigationFailed,</tspan> <tspan fill="#8250df" font-weight="600">ChargerFailed,</tspan></text>
+<text x="446" y="245" text-anchor="middle" font-size="10.5" word-spacing="2"><tspan fill="#6e7781">ChargingTimedOut</tspan> <tspan fill="#6e7781">/</tspan> <tspan fill="#1a7f37" font-weight="600">ReportFailed</tspan></text>
+<text x="20" y="140" font-size="11" fill="#6e7781">action server</text><rect x="20" y="146" width="168" height="42" rx="4" fill="#ffffff" stroke="#1a7f37" stroke-width="1.4"/><text x="104.0" y="163" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#1a7f37">patrol</text><text x="104.0" y="179" text-anchor="middle" font-size="10.5" fill="#6e7781">nav2_msgs/FollowWaypoints</text>
+<path d="M188 160 H236" fill="none" stroke="#1a7f37" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-g)"/>
+<text x="212" y="155" text-anchor="middle" font-size="10.5" fill="#1a7f37">goal</text>
+<path d="M240 178 H192" fill="none" stroke="#1a7f37" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-g)"/>
+<text x="214" y="192" text-anchor="middle" font-size="10.5" fill="#1a7f37">result</text>
+<text x="20" y="246" font-size="11" fill="#6e7781">topic</text><rect x="20" y="252" width="168" height="42" rx="4" fill="#ffffff" stroke="#0969da" stroke-width="1.4"/><text x="104.0" y="269" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0969da">battery_state</text><text x="104.0" y="285" text-anchor="middle" font-size="10.5" fill="#6e7781">sensor_msgs/BatteryState</text>
+<path d="M188 273 H236" fill="none" stroke="#0969da" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-t)"/>
+<text x="560" y="418" font-size="11" fill="#6e7781">action client</text><rect x="560" y="362" width="168" height="42" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.4"/><text x="644.0" y="379" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#bc4c00">navigate_to_pose</text><text x="644.0" y="395" text-anchor="middle" font-size="10.5" fill="#6e7781">nav2_msgs/NavigateToPose</text>
+<path d="M614 316 V358" fill="none" stroke="#bc4c00" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-a)"/>
+<text x="608" y="350" text-anchor="end" font-size="10.5" fill="#bc4c00">goal</text>
+<path d="M674 362 V320" fill="none" stroke="#bc4c00" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-a)"/>
+<text x="680" y="350" text-anchor="start" font-size="10.5" fill="#bc4c00">result</text>
+<text x="762" y="418" font-size="11" fill="#6e7781">service client</text><rect x="762" y="362" width="168" height="42" rx="4" fill="#ffffff" stroke="#8250df" stroke-width="1.4"/><text x="846.0" y="379" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#8250df">charger/enable</text><text x="846.0" y="395" text-anchor="middle" font-size="10.5" fill="#6e7781">std_srvs/SetBool</text>
+<path d="M832 274 V358" fill="none" stroke="#8250df" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-s)"/>
+<text x="826" y="350" text-anchor="end" font-size="10.5" fill="#8250df">request</text>
+<path d="M872 362 V278" fill="none" stroke="#8250df" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-s)"/>
+<text x="878" y="350" text-anchor="start" font-size="10.5" fill="#8250df">response</text>
+</g>
+</svg>

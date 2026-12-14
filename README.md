@@ -1,8 +1,11 @@
 # sml_ros2
 
-sml_ros2 runs [Boost.SML](https://github.com/boost-ext/sml) state machines inside ROS 2 nodes. The
-transition table stays plain C++ that you can unit test without ROS; the library supplies the glue
-that nodes otherwise write by hand.
+Lightweight C++ state machines for ROS 2: define your node's states and transitions in a few
+readable lines, and sml_ros2 connects them to topics, services and actions.
+
+![The patrol example: a state machine in a node that offers an action, listens to a topic, and calls an action and a service](doc/overview.svg)
+
+Built on [Boost.SML](https://github.com/boost-ext/sml).
 
 ## Features
 
@@ -31,7 +34,7 @@ The repository holds four packages:
 | --- | --- |
 | `sml_ros2` | The header-only library |
 | `sml_ros2_interfaces` | The status message and describe service |
-| `sml_ros2_examples` | Six example nodes; see [its README](sml_ros2_examples/README.md) |
+| `sml_ros2_examples` | Seven example nodes; see [its README](sml_ros2_examples/README.md) |
 | `boost_sml_vendor` | Boost.SML 1.2.0, unmodified |
 
 It targets ROS 2 Jazzy and C++17. Build it like any colcon workspace:
@@ -132,7 +135,7 @@ TEST(PathGuard, HaltsWhileThePathIsBlocked)
 
 While the node runs, `ros2 topic echo /path_guard/state` shows its state, and
 `ros2 service call /path_guard/describe sml_ros2_interfaces/srv/DescribeStateMachine` returns its
-diagram. [sml_ros2_examples](sml_ros2_examples/README.md) has six complete nodes, each showing a
+diagram. [sml_ros2_examples](sml_ros2_examples/README.md) has seven complete nodes, each showing a
 different part of the library.
 
 ## State machines in Boost.SML
