@@ -86,12 +86,13 @@ void bind_subscription(
   auto options = rclcpp::SubscriptionOptions{};
   options.callback_group = machine.callback_group();
   detail::MachineAccess::own(
-    machine, node.template create_subscription<Msg>(
-               topic, qos,
-               [&machine, mapper = std::move(mapper)](Msg const & msg) {
-                 detail::map_and_dispatch(machine, mapper, msg);
-               },
-               options));
+    machine,
+    node.template create_subscription<Msg>(
+      topic, qos,
+      [ref = detail::MachineAccess::ref(machine), mapper = std::move(mapper)](Msg const & msg) {
+        ref.use([&](Machine & m) { detail::map_and_dispatch(m, mapper, msg); });
+      },
+      options));
 }
 
 // Sends Received<Msg>{msg} for every message
@@ -112,10 +113,14 @@ void bind_service(
   detail::MachineAccess::own(
     machine, node.template create_service<Service>(
                name,
-               [&machine, mapper = std::move(mapper), respond = std::move(respond)](
+               [ref = detail::MachineAccess::ref(machine), mapper = std::move(mapper),
+                respond = std::move(respond)](
                  std::shared_ptr<typename Service::Request> const request,
                  std::shared_ptr<typename Service::Response> response) {
-                 respond(detail::map_and_dispatch(machine, mapper, *request), *response);
+                 // A closed machine handles nothing
+                 auto const handled = ref.use(
+                   [&](Machine & m) { return detail::map_and_dispatch(m, mapper, *request); });
+                 respond(handled, *response);
                },
                rclcpp::ServicesQoS(), machine.callback_group()));
 }
@@ -126,7 +131,11 @@ void bind_timer(Machine & machine, Node & node, std::chrono::duration<double> pe
 {
   detail::MachineAccess::own(
     machine, node.create_timer(
-               period, [&machine] { machine.process_event(Tick{}); }, machine.callback_group()));
+               period,
+               [ref = detail::MachineAccess::ref(machine)] {
+                 ref.use([](Machine & m) { m.process_event(Tick{}); });
+               },
+               machine.callback_group()));
 }
 
 namespace detail

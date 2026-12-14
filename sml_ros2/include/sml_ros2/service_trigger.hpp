@@ -96,12 +96,13 @@ public:
     auto const core = std::make_shared<Core>(node, machine.callback_group());
     core->client =
       node.template create_client<Service>(name, rclcpp::ServicesQoS(), machine.callback_group());
-    core->on_response = [&machine, map = std::move(events.map_response)](Response const & r) {
-      detail::map_and_dispatch(machine, map, r);
+    auto const ref = detail::MachineAccess::ref(machine);
+    core->on_response = [ref, map = std::move(events.map_response)](Response const & r) {
+      ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, r); });
     };
-    core->on_failure = [&machine,
-                        map = std::move(events.map_failure)](ServiceFailureReason reason) {
-      detail::map_and_dispatch(machine, map, ServiceFailed<Service>{reason});
+    core->on_failure = [ref, map = std::move(events.map_failure)](ServiceFailureReason reason) {
+      ref.use(
+        [&](Machine & m) { detail::map_and_dispatch(m, map, ServiceFailed<Service>{reason}); });
     };
     detail::MachineAccess::own(machine, core);
     core_ = core;
@@ -134,7 +135,9 @@ public:
   }
 
 private:
-  struct Core
+  // Its callbacks hold it weakly: the machine owns it, and may be destroyed
+  // while the executor runs one of them
+  struct Core : std::enable_shared_from_this<Core>
   {
     template <class Node>
     Core(Node & node, rclcpp::CallbackGroup::SharedPtr group) : timers{node, std::move(group)}
@@ -149,18 +152,29 @@ private:
       // Sent from the executor, as the caller is a table action, which must
       // not process events itself
       if (!client->service_is_ready()) {
-        timer = timers.soon([this, id] { fail(id, ServiceFailureReason::Unavailable); });
+        timer = timers.soon([weak = this->weak_from_this(), id] {
+          if (auto const self = weak.lock()) {
+            self->fail(id, ServiceFailureReason::Unavailable);
+          }
+        });
         return;
       }
       pending_request = client
                           ->async_send_request(
                             std::make_shared<Request>(std::move(request)),
-                            [this, id](typename rclcpp::Client<Service>::SharedFuture future) {
-                              respond(id, *future.get());
+                            [weak = this->weak_from_this(),
+                             id](typename rclcpp::Client<Service>::SharedFuture future) {
+                              if (auto const self = weak.lock()) {
+                                self->respond(id, *future.get());
+                              }
                             })
                           .request_id;
       if (timeout) {
-        timer = timers.after(*timeout, [this, id] { fail(id, ServiceFailureReason::TimedOut); });
+        timer = timers.after(*timeout, [weak = this->weak_from_this(), id] {
+          if (auto const self = weak.lock()) {
+            self->fail(id, ServiceFailureReason::TimedOut);
+          }
+        });
       }
     }
 

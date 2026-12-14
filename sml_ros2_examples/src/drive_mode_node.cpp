@@ -50,6 +50,9 @@ public:
     machine_.start();
   }
 
+  // Before the members that the ports use are destroyed
+  ~DriveModeNode() override { machine_.close(); }
+
   void enable_autonomy(bool enabled) override
   {
     autonomy_publisher_->publish(Bool{}.set__data(enabled));

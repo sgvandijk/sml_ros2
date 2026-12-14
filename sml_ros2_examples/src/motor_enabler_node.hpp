@@ -61,6 +61,9 @@ public:
     machine_.start();
   }
 
+  // Before the members that the ports use are destroyed
+  ~MotorEnablerNode() override { machine_.close(); }
+
   void request_enable() override
   {
     enable_.call(SetBool::Request{}.set__data(true), call_timeout_);

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "rclcpp/callback_group.hpp"
+#include "sml_ros2/machine.hpp"
 
 namespace test_fakes
 {
@@ -53,7 +54,11 @@ public:
   std::function<void(std::any const &)> react;
 
 private:
+  friend sml_ros2::detail::MachineAccess;
+
   rclcpp::CallbackGroup::SharedPtr group_;
+  std::shared_ptr<sml_ros2::detail::Lifeline> lifeline_ =
+    std::make_shared<sml_ros2::detail::Lifeline>();
 };
 }  // namespace test_fakes
 

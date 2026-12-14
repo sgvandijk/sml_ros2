@@ -71,6 +71,9 @@ public:
     machine_.start();
   }
 
+  // Before the members that the ports use are destroyed
+  ~DockingServerNode() override { machine_.close(); }
+
   void approach_dock(bool active) override
   {
     approach_publisher_->publish(Bool{}.set__data(active));

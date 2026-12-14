@@ -100,23 +100,29 @@ public:
   ActionServer(Machine & machine, Node & node, std::string const & name, Events events = {})
   {
     auto const core = std::make_shared<Core>(node, machine.callback_group());
-    core->on_goal = [&machine, map = std::move(events.map_goal)](Goal const & goal) {
-      return detail::map_and_dispatch(machine, map, goal);
+    auto const ref = detail::MachineAccess::ref(machine);
+    core->on_goal = [ref, map = std::move(events.map_goal)](Goal const & goal) {
+      return ref.use([&](Machine & m) { return detail::map_and_dispatch(m, map, goal); });
     };
-    core->on_cancel = [&machine, map = std::move(events.map_cancel)] {
-      return detail::map_and_dispatch(machine, map);
+    core->on_cancel = [ref, map = std::move(events.map_cancel)] {
+      return ref.use([&](Machine & m) { return detail::map_and_dispatch(m, map); });
     };
     core->server = rclcpp_action::create_server<Action>(
       node.get_node_base_interface(), node.get_node_clock_interface(),
       node.get_node_logging_interface(), node.get_node_waitables_interface(), name,
-      [raw = core.get()](rclcpp_action::GoalUUID const &, std::shared_ptr<Goal const> goal) {
-        return raw->handle_goal(*goal);
+      [weak = std::weak_ptr{core}](
+        rclcpp_action::GoalUUID const &, std::shared_ptr<Goal const> goal) {
+        auto const self = weak.lock();
+        return self ? self->handle_goal(*goal) : rclcpp_action::GoalResponse::REJECT;
       },
-      [raw = core.get()](std::shared_ptr<typename Core::GoalHandle> handle) {
-        return raw->handle_cancel(handle);
+      [weak = std::weak_ptr{core}](std::shared_ptr<typename Core::GoalHandle> handle) {
+        auto const self = weak.lock();
+        return self ? self->handle_cancel(handle) : rclcpp_action::CancelResponse::REJECT;
       },
-      [raw = core.get()](std::shared_ptr<typename Core::GoalHandle> handle) {
-        raw->handle_accepted(std::move(handle));
+      [weak = std::weak_ptr{core}](std::shared_ptr<typename Core::GoalHandle> handle) {
+        if (auto const self = weak.lock()) {
+          self->handle_accepted(std::move(handle));
+        }
       },
       rcl_action_server_get_default_options(), machine.callback_group());
     detail::MachineAccess::own(machine, core);
@@ -152,7 +158,9 @@ public:
   void canceled(Result result) { end(std::move(result), &Core::GoalHandle::canceled); }
 
 private:
-  struct Core
+  // Its callbacks hold it weakly: the machine owns it, and may be destroyed
+  // while the executor runs one of them
+  struct Core : std::enable_shared_from_this<Core>
   {
     using GoalHandle = rclcpp_action::ServerGoalHandle<Action>;
 
@@ -225,21 +233,30 @@ private:
         return;
       }
       state = State::Ending;
-      end_timer = timers.soon([this, id = goal_id, result = std::move(result), outcome] {
-        auto const lock = std::lock_guard{mutex};
-        if (id != goal_id || !goal_handle) {
-          return;
-        }
-        auto const message = std::make_shared<Result>(result);
-        if (outcome == &GoalHandle::canceled && !goal_handle->is_canceling()) {
-          RCLCPP_WARN(logger, "Aborting the goal instead: no cancel request was accepted");
-          goal_handle->abort(message);
-        } else {
-          ((*goal_handle).*outcome)(message);
-        }
-        goal_handle.reset();
-        state = State::Idle;
-      });
+      end_timer = timers.soon(
+        [weak = this->weak_from_this(), id = goal_id, result = std::move(result), outcome] {
+          if (auto const self = weak.lock()) {
+            self->send_result(id, result, outcome);
+          }
+        });
+    }
+
+    void send_result(
+      std::uint64_t id, Result const & result, void (GoalHandle::*outcome)(std::shared_ptr<Result>))
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (id != goal_id || !goal_handle) {
+        return;
+      }
+      auto const message = std::make_shared<Result>(result);
+      if (outcome == &GoalHandle::canceled && !goal_handle->is_canceling()) {
+        RCLCPP_WARN(logger, "Aborting the goal instead: no cancel request was accepted");
+        goal_handle->abort(message);
+      } else {
+        ((*goal_handle).*outcome)(message);
+      }
+      goal_handle.reset();
+      state = State::Idle;
     }
 
     enum class State

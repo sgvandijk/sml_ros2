@@ -271,6 +271,10 @@ sml_ros2::Machine<Fsm, Ports, Context> machine_{*this, *this, context_};
 - `is<State>()`, `active_states()`, `last_event()` and `plantuml()` report on the machine.
 - Everything the machine creates runs in its own mutually exclusive callback group, so even a
   multi-threaded executor never runs two of its callbacks at once.
+- A machine can be destroyed while another thread runs one of its callbacks: it waits for that
+  callback, and later ones do nothing. `close()` does the same without destroying it. A node whose
+  ports use members declared after the machine, such as triggers, calls `machine_.close()` first
+  in its destructor, so no action runs on a half-destroyed node.
 
 ### Inputs
 
@@ -374,8 +378,5 @@ Tests come at two levels:
 
 ## Caveats
 
-- Destroying a machine while a multi-threaded executor may still run one of its callbacks is not
-  safe. Use a single-threaded executor, stop the executor first, or destroy the machine from its
-  own callback group.
 - If an action server dies during a goal, rclcpp keeps that goal's handle, a few hundred bytes,
   until the trigger's machine is destroyed.

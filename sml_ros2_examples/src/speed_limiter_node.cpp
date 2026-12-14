@@ -57,6 +57,9 @@ public:
     machine_.start();
   }
 
+  // Before the members that the ports use are destroyed
+  ~SpeedLimiterNode() override { machine_.close(); }
+
   // Port implementation that can be triggered by an event
   void limit_speed(double max_speed) override
   {

@@ -114,16 +114,17 @@ public:
       node.get_node_base_interface(), node.get_node_graph_interface(),
       node.get_node_logging_interface(), node.get_node_waitables_interface(), name,
       machine.callback_group());
-    core->on_succeeded = [&machine, map = std::move(events.map_success)](Result const & r) {
-      detail::map_and_dispatch(machine, map, r);
+    auto const ref = detail::MachineAccess::ref(machine);
+    core->on_succeeded = [ref, map = std::move(events.map_success)](Result const & r) {
+      ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, r); });
     };
-    core->on_failure = [&machine,
+    core->on_failure = [ref,
                         map = std::move(events.map_failure)](ActionFailed<Action> const & failure) {
-      detail::map_and_dispatch(machine, map, failure);
+      ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, failure); });
     };
     if constexpr (!std::is_same_v<decltype(events.map_feedback), detail::IgnoreFeedback>) {
-      core->on_feedback = [&machine, map = std::move(events.map_feedback)](Feedback const & f) {
-        detail::map_and_dispatch(machine, map, f);
+      core->on_feedback = [ref, map = std::move(events.map_feedback)](Feedback const & f) {
+        ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, f); });
       };
     }
     detail::MachineAccess::own(machine, core);
@@ -157,7 +158,9 @@ public:
   }
 
 private:
-  struct Core
+  // Its callbacks hold it weakly: the machine owns it, and may be destroyed
+  // while the executor runs one of them
+  struct Core : std::enable_shared_from_this<Core>
   {
     using Client = rclcpp_action::Client<Action>;
     using GoalHandle = typename Client::GoalHandle;
@@ -174,26 +177,41 @@ private:
       auto const id = generation;
       // Sent from the executor, as the caller is a table action, which must
       // not process events itself
+      auto const weak = this->weak_from_this();
       if (!client->action_server_is_ready()) {
-        timer = timers.soon([this, id] { fail(id, {ActionFailureReason::Unavailable, {}}); });
+        timer = timers.soon([weak, id] {
+          if (auto const self = weak.lock()) {
+            self->fail(id, {ActionFailureReason::Unavailable, {}});
+          }
+        });
         return;
       }
       auto options = typename Client::SendGoalOptions{};
-      options.goal_response_callback = [this, id](typename GoalHandle::SharedPtr handle) {
-        accept(id, std::move(handle));
+      options.goal_response_callback = [weak, id](typename GoalHandle::SharedPtr handle) {
+        if (auto const self = weak.lock()) {
+          self->accept(id, std::move(handle));
+        }
       };
       if (on_feedback) {
         options.feedback_callback =
-          [this, id](typename GoalHandle::SharedPtr, std::shared_ptr<Feedback const> feedback) {
-            forward_feedback(id, *feedback);
+          [weak, id](typename GoalHandle::SharedPtr, std::shared_ptr<Feedback const> feedback) {
+            if (auto const self = weak.lock()) {
+              self->forward_feedback(id, *feedback);
+            }
           };
       }
-      options.result_callback = [this, id](typename GoalHandle::WrappedResult const & result) {
-        finish(id, result);
+      options.result_callback = [weak, id](typename GoalHandle::WrappedResult const & result) {
+        if (auto const self = weak.lock()) {
+          self->finish(id, result);
+        }
       };
       client->async_send_goal(goal, options);
       if (deadline) {
-        timer = timers.after(*deadline, [this, id] { time_out(id); });
+        timer = timers.after(*deadline, [weak, id] {
+          if (auto const self = weak.lock()) {
+            self->time_out(id);
+          }
+        });
       }
     }
 

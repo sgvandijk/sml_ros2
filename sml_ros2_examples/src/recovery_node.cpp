@@ -78,6 +78,9 @@ public:
     machine_.start();
   }
 
+  // Before the members that the ports use are destroyed
+  ~RecoveryNode() override { machine_.close(); }
+
   void navigate() override { navigate_.send(NavigateToPose::Goal{}.set__pose(goal_)); }
 
   void clear_costmap(Costmap costmap) override

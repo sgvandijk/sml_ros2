@@ -39,7 +39,7 @@ void publish_status(
 {
   using Status = sml_ros2_interfaces::msg::StateMachineStatus;
   auto const publisher = node.template create_publisher<Status>(topic, rclcpp::QoS{10});
-  auto const publish = [&machine, publisher, clock = node.get_clock()] {
+  auto const publish = [publisher, clock = node.get_clock()](Machine & machine) {
     auto status = Status{};
     status.header.stamp = clock->now();
     status.machine = machine.name();
@@ -50,9 +50,13 @@ void publish_status(
     status.last_event = machine.last_event();
     publisher->publish(status);
   };
-  machine.on_states_changed(publish);
+  // Runs inside process_event, so the machine is there
+  machine.on_states_changed([&machine, publish] { publish(machine); });
   detail::MachineAccess::own(machine, publisher);
-  detail::MachineAccess::own(machine, node.create_timer(period, publish, machine.callback_group()));
+  detail::MachineAccess::own(
+    machine, node.create_timer(
+               period, [ref = detail::MachineAccess::ref(machine), publish] { ref.use(publish); },
+               machine.callback_group()));
 }
 
 // Serves the transition table as PlantUML
@@ -61,14 +65,12 @@ void serve_description(Machine & machine, Node & node, std::string const & name 
 {
   using Describe = sml_ros2_interfaces::srv::DescribeStateMachine;
   detail::MachineAccess::own(
-    machine,
-    node.template create_service<Describe>(
-      name,
-      [&machine](
-        std::shared_ptr<Describe::Request> const, std::shared_ptr<Describe::Response> response) {
-        response->plantuml = machine.plantuml();
-      },
-      rclcpp::ServicesQoS(), machine.callback_group()));
+    machine, node.template create_service<Describe>(
+               name,
+               [uml = machine.plantuml()](
+                 std::shared_ptr<Describe::Request> const,
+                 std::shared_ptr<Describe::Response> response) { response->plantuml = uml; },
+               rclcpp::ServicesQoS(), machine.callback_group()));
 }
 }  // namespace sml_ros2
 

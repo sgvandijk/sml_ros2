@@ -67,6 +67,9 @@ public:
     machine_.start();
   }
 
+  // Before the members that the ports use are destroyed
+  ~BatteryManagerNode() override { machine_.close(); }
+
   void dock() override
   {
     auto goal = DockRobot::Goal{};

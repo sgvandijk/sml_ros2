@@ -19,6 +19,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "boost/sml.hpp"
@@ -217,6 +218,45 @@ TEST_F(MachineTest, KeepsBoundInputsAlive)
 
   EXPECT_GT(context_.ticks, 0);
 }
+TEST_F(MachineTest, CloseStopsTheMachineForGood)
+{
+  machine_.timeout<Idle, Ping>(30ms);
+  machine_.start();
+
+  machine_.close();
+  machine_.start();
+  auto const handled = machine_.process_event(Go{});
+  spin_for(100ms);
+
+  EXPECT_FALSE(handled);
+  EXPECT_EQ(context_.pings, 0);
+}
+
+// Destroys machines while another thread runs their callbacks. A callback
+// that reached a destroyed machine would be a use after free, which
+// AddressSanitizer reports reliably and a plain build only sometimes crashes
+// on.
+TEST_F(MachineTest, CanBeDestroyedWhileAnotherThreadRunsItsCallbacks)
+{
+  auto const node = std::make_shared<rclcpp::Node>("teardown");
+  auto executor = rclcpp::executors::MultiThreadedExecutor{rclcpp::ExecutorOptions{}, 4};
+  executor.add_node(node);
+  auto spinner = std::thread{[&executor] { executor.spin(); }};
+
+  for (auto i = 0; i < 100; ++i) {
+    auto context = Context{};
+    auto machine = std::make_unique<Machine>(*node, context);
+    sml_ros2::bind_timer(*machine, *node, 1ms);
+    machine->timeout<Idle, Ping>(1ms);
+    machine->start();
+    std::this_thread::sleep_for(3ms);
+    machine.reset();
+  }
+
+  executor.cancel();
+  spinner.join();
+}
+
 class RegionsTest : public MachineTest
 {
 protected:

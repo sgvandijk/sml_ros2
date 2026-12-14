@@ -24,6 +24,7 @@
 #include <queue>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
@@ -44,8 +45,47 @@ namespace sml_ros2
 {
 namespace detail
 {
-// Lets the library's input functions hand entities to a machine without
-// making that part of the machine's public interface
+// Outlives the machine, so a callback that runs during or after its
+// destruction can still find out that it is closed
+struct Lifeline
+{
+  // Recursive, so hooks and actions may process events
+  std::recursive_mutex mutex;
+  bool closed = false;
+};
+
+// The machine as the callbacks of its entities see it. A callback may run on
+// another thread while the machine is destroyed: use() then waits, or does
+// nothing once the machine is closed, so it never reaches a machine that is
+// gone.
+template <class M>
+class MachineRef
+{
+public:
+  MachineRef(std::shared_ptr<Lifeline> lifeline, M & machine)
+  : lifeline_{std::move(lifeline)}, machine_{&machine}
+  {
+  }
+
+  // Returns f(machine), or a value-initialised result once the machine is
+  // closed
+  template <class F>
+  std::invoke_result_t<F &, M &> use(F f) const
+  {
+    auto const lock = std::lock_guard{lifeline_->mutex};
+    if (lifeline_->closed) {
+      return std::invoke_result_t<F &, M &>();
+    }
+    return f(*machine_);
+  }
+
+private:
+  std::shared_ptr<Lifeline> lifeline_;
+  M * machine_;
+};
+
+// Lets the library's input functions hand entities to a machine, and reach it
+// from their callbacks, without making that part of its public interface
 struct MachineAccess
 {
   template <class Machine>
@@ -53,15 +93,20 @@ struct MachineAccess
   {
     machine.own(std::move(entity));
   }
+
+  template <class Machine>
+  static MachineRef<Machine> ref(Machine & machine)
+  {
+    return {machine.lifeline_, machine};
+  }
 };
 }  // namespace detail
 
 // Runs a Boost.SML state machine inside a ROS 2 node.
 //
-// Owns every entity it creates or is bound to, so their callbacks cannot
-// outlive it. Destroying a machine while a multi-threaded executor may still
-// run one of those callbacks is not safe: stop the executor first, or destroy
-// the machine from within its own callback group.
+// Owns every entity it creates or is bound to. Their callbacks reach the
+// machine through a MachineRef, so the machine can be destroyed while a
+// multi-threaded executor is still running one of them.
 template <class Fsm, class... Deps>
 class Machine
 {
@@ -83,13 +128,15 @@ public:
   Machine(Machine const &) = delete;
   Machine & operator=(Machine const &) = delete;
 
+  ~Machine() { close(); }
+
   // The first call enters the initial states. Every call runs the enter hooks
   // of the active states and starts processing events. Register hooks before
   // calling this.
   void start()
   {
-    auto const lock = std::lock_guard{mutex_};
-    if (started_) {
+    auto const lock = std::lock_guard{lifeline_->mutex};
+    if (started_ || lifeline_->closed) {
       return;
     }
     if (!sm_) {
@@ -103,7 +150,7 @@ public:
   // hooks. start() runs the enter hooks again and restarts the timers.
   void pause()
   {
-    auto const lock = std::lock_guard{mutex_};
+    auto const lock = std::lock_guard{lifeline_->mutex};
     started_ = false;
     for (auto & [state, timers] : state_timers_) {
       cancel(timers);
@@ -112,12 +159,27 @@ public:
     hooked_states_.clear();
   }
 
+  // Stops the machine for good, without running exit hooks. Waits for any
+  // callback that is using the machine, on any thread, and makes every later
+  // one do nothing.
+  //
+  // The destructor closes the machine too, but by then the node's members
+  // declared after it are gone. A node whose ports use such members, like
+  // triggers, calls this first thing in its destructor, so that no action
+  // runs on a half-destroyed node.
+  void close()
+  {
+    auto const lock = std::lock_guard{lifeline_->mutex};
+    lifeline_->closed = true;
+    pause();
+  }
+
   // Returns whether a transition handled the event. Safe to call from any
   // thread, and from hooks.
   template <class Event>
   bool process_event(Event const & event)
   {
-    auto const lock = std::lock_guard{mutex_};
+    auto const lock = std::lock_guard{lifeline_->mutex};
     if (!started_) {
       RCLCPP_DEBUG(logger_, "Dropped %s: machine not started", detail::type_name<Event>().c_str());
       return false;
@@ -136,7 +198,7 @@ public:
   template <class State>
   bool is() const
   {
-    auto const lock = std::lock_guard{mutex_};
+    auto const lock = std::lock_guard{lifeline_->mutex};
     auto const states = active();
     return std::any_of(states.begin(), states.end(), [](detail::ActiveState const & state) {
       return state.id == std::type_index{typeid(State)};
@@ -167,23 +229,29 @@ public:
   template <class State>
   void while_in(std::chrono::duration<double> period, std::function<void()> fn)
   {
-    hooks_[typeid(State)].timers.push_back(
-      [this, period, fn = std::move(fn)] { return timers_.every(period, fn); });
+    hooks_[typeid(State)].timers.push_back([this, period, fn = std::move(fn)] {
+      return timers_.every(period, [ref = detail::MachineAccess::ref(*this), fn] {
+        ref.use([&fn](Machine &) { fn(); });
+      });
+    });
   }
 
   // Sends Event once State has been active for `after`
   template <class State, class Event = Timeout<State>>
   void timeout(std::chrono::duration<double> after)
   {
-    hooks_[typeid(State)].timers.push_back(
-      [this, after] { return timers_.after(after, [this] { process_event(Event{}); }); });
+    hooks_[typeid(State)].timers.push_back([this, after] {
+      return timers_.after(after, [ref = detail::MachineAccess::ref(*this)] {
+        ref.use([](Machine & machine) { machine.process_event(Event{}); });
+      });
+    });
   }
 
   // Names of the active states, one path per region, each from the outermost
   // state to the innermost: {{"Operating", "Navigating"}, {"BatteryOk"}}
   std::vector<std::vector<std::string>> active_states() const
   {
-    auto const lock = std::lock_guard{mutex_};
+    auto const lock = std::lock_guard{lifeline_->mutex};
     auto paths = std::vector<std::vector<std::string>>{};
     if (!sm_) {
       return paths;
@@ -203,7 +271,7 @@ public:
   // Last event that a transition handled; empty if none yet
   std::string last_event() const
   {
-    auto const lock = std::lock_guard{mutex_};
+    auto const lock = std::lock_guard{lifeline_->mutex};
     return last_event_;
   }
 
@@ -309,8 +377,7 @@ private:
   std::tuple<Deps &...> deps_;
   std::optional<Sm> sm_;
 
-  // Recursive, so hooks may process events
-  mutable std::recursive_mutex mutex_;
+  std::shared_ptr<detail::Lifeline> lifeline_ = std::make_shared<detail::Lifeline>();
   bool started_ = false;
   std::unordered_map<std::type_index, Hooks> hooks_;
   std::vector<std::type_index> hooked_states_;
