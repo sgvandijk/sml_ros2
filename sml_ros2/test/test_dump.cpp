@@ -235,4 +235,40 @@ TEST(PlantUml, MarksTheInitialStateOfEveryCompositeEvenWhenTheyShareItsType)
     "Loading --> Unloading : Arrived\n"
     "@enduml\n");
 }
+
+struct IsSafe
+{
+  bool operator()() const { return true; }
+};
+struct Log
+{
+  void operator()() const {}
+};
+
+struct Combined
+{
+  auto operator()() const
+  {
+    // Brings in the operators that combine guards and actions
+    using namespace boost::sml;  // NOLINT(build/namespaces)
+    // clang-format off
+    return make_transition_table(
+      *state<Idle> + event<Go> [IsReady{} && !(IsSafe{} || [] { return true; })] / (Log{}, [] {})
+        = state<Driving>
+    );
+    // clang-format on
+  }
+};
+
+TEST(PlantUml, WritesCombinedGuardsAndActionsAsInTheTable)
+{
+  auto const uml = sml_ros2::plantuml<Combined>();
+
+  EXPECT_EQ(
+    uml,
+    "@startuml\n"
+    "[*] --> Idle\n"
+    "Idle --> Driving : Go [IsReady && !(IsSafe || guard)] / (Log, action)\n"
+    "@enduml\n");
+}
 }  // namespace

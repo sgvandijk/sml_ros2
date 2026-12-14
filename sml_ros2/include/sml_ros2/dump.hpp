@@ -38,7 +38,7 @@ class PlantUmlWriter;
 // PlantUML state diagram of a transition table, with composite states drawn
 // nested and parallel regions separated by `--`. Guards and actions show
 // their type name, or just `guard` and `action` for lambdas, whose type names
-// carry no meaning.
+// carry no meaning. Combinations show as written: `[a && !b]`, `/ (c, d)`.
 template <class Fsm>
 std::string plantuml();
 
@@ -212,10 +212,10 @@ private:
       label = type_name<Event>();
     }
     if constexpr (!std::is_same_v<typename Row::guard, sml::front::always>) {
-      label += " [" + behaviour_name<typename Row::guard>("guard") + "]";
+      label += " [" + BehaviourName<typename Row::guard>::of("guard") + "]";
     }
     if constexpr (!std::is_same_v<typename Row::action, sml::front::none>) {
-      label += " / " + behaviour_name<typename Row::action>("action");
+      label += " / " + BehaviourName<typename Row::action>::of("action");
     }
     return label.erase(0, label.find_first_not_of(' '));
   }
@@ -226,23 +226,62 @@ private:
     return type_name<typename SubMachine<State>::type>();
   }
 
-  // SML wraps guards and actions; the wrapped type is the user's
-  template <class T>
-  struct Unwrap
+  // A guard or action as written in the table. SML wraps each callable, and
+  // `&&`, `||`, `!` and `(a, b)` combine them into types of their own. A
+  // combination inside another is parenthesised, so `!(a && b)` keeps its
+  // meaning.
+  template <class Behaviour>
+  struct BehaviourName
   {
-    using type = T;
+    static std::string of(char const * lambda_name, bool /*nested*/ = false)
+    {
+      auto const name = type_name<Behaviour>();
+      return name.find("lambda") == std::string::npos ? name : lambda_name;
+    }
   };
   template <class T, class Tag>
-  struct Unwrap<boost::sml::aux::zero_wrapper<T, Tag>>
+  struct BehaviourName<boost::sml::aux::zero_wrapper<T, Tag>> : BehaviourName<T>
   {
-    using type = T;
+  };
+  template <class... Ts>
+  struct BehaviourName<boost::sml::front::and_<Ts...>>
+  {
+    static std::string of(char const * lambda_name, bool nested = false)
+    {
+      return join<Ts...>(" && ", lambda_name, nested);
+    }
+  };
+  template <class... Ts>
+  struct BehaviourName<boost::sml::front::or_<Ts...>>
+  {
+    static std::string of(char const * lambda_name, bool nested = false)
+    {
+      return join<Ts...>(" || ", lambda_name, nested);
+    }
+  };
+  template <class T>
+  struct BehaviourName<boost::sml::front::not_<T>>
+  {
+    static std::string of(char const * lambda_name, bool /*nested*/ = false)
+    {
+      return "!" + BehaviourName<T>::of(lambda_name, true);
+    }
+  };
+  template <class... Ts>
+  struct BehaviourName<boost::sml::front::seq_<Ts...>>
+  {
+    static std::string of(char const * lambda_name, bool /*nested*/ = false)
+    {
+      return join<Ts...>(", ", lambda_name, true);
+    }
   };
 
-  template <class Behaviour>
-  static std::string behaviour_name(char const * lambda_name)
+  template <class... Ts>
+  static std::string join(char const * separator, char const * lambda_name, bool parenthesise)
   {
-    auto const name = type_name<typename Unwrap<Behaviour>::type>();
-    return name.find("lambda") == std::string::npos ? name : lambda_name;
+    auto joined = std::string{};
+    ((joined += (joined.empty() ? "" : separator) + BehaviourName<Ts>::of(lambda_name, true)), ...);
+    return parenthesise ? "(" + joined + ")" : joined;
   }
 
   void add(int depth, std::string const & line)
