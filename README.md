@@ -1,7 +1,8 @@
 # sml_ros2
 
-Lightweight C++ state machines for ROS 2: define your node's states and transitions in a few
-readable lines, and sml_ros2 connects them to topics, services and actions.
+Lightweight C++ state machines for ROS 2: define your node's states
+and transitions in a few readable lines, and sml_ros2 connects them to
+topics, services and actions.
 
 ![The patrol example: a state machine in a node that offers an action, listens to a topic, and calls an action and a service](doc/overview.svg)
 
@@ -9,35 +10,31 @@ Built on [Boost.SML](https://github.com/boost-ext/sml).
 
 ## Features
 
-- **Inputs become events.** Bind a subscription, a service or a timer to a machine, with a small
-  mapper that turns each message or request into an event.
-- **Side effects go through ports.** Table actions call an interface you define in the robot's own
-  terms. The node implements it with publishers and clients; tests implement it with a fake.
-- **Service and action calls report back as events.** A trigger sends a request or goal and turns
-  every outcome into an event: success, failure, timeout, feedback. Late results of a replaced call
-  are dropped.
-- **Actions can be offered too.** An action server turns goals and cancel requests into events and
-  accepts them only if the table handles them.
-- **State hooks.** Run node code on entering or leaving a state, periodically while in it, or send a
-  timeout event after a while in it.
-- **Introspection.** The machine publishes its active states, serves its transition table as a
-  PlantUML diagram, and logs every transition through rclcpp.
-- **Safe by construction.** Everything a machine creates runs in one mutually exclusive callback
-  group, and the machine owns those entities, so their callbacks cannot outlive it.
-- **Composite states and parallel regions** are supported throughout: hooks, status and diagrams.
-- **Test helpers.** Run scenarios against a table with `expect_transitions`, and test a node's
-  wiring against fake action servers and services.
+- **Define state machines easily & in one place**, using Boost.SML's
+  compact and type-safe notation.
+- **Simple machines = simple code**, while more complex, hierarchical
+  and/or orthogonal machines are just as easy to define.
+- **Driven by ROS 2**: bind topics, services & actions directly
+  to events that trigger transitions.
+- **A thin interface triggers your node's behaviour**: transitions
+  call your callbacks to publish, call services and actions, or do
+  anything else.
+- **Run-time introspection**, by publishing active states, a generated
+  PlantUML diagram behind a service, and transition logging.
 
 The repository holds four packages:
 
 | Package | What it holds |
 | --- | --- |
-| `sml_ros2` | The header-only library |
-| `sml_ros2_interfaces` | The status message and describe service |
-| `sml_ros2_examples` | Seven example nodes; see [its README](sml_ros2_examples/README.md) |
-| `boost_sml_vendor` | Boost.SML 1.2.0, unmodified |
+| `sml_ros2` | The main library |
+| `sml_ros2_interfaces` | Status message and description service interface |
+| `sml_ros2_examples` | Collection of example nodes; see [its README](sml_ros2_examples/README.md) |
+| `boost_sml_vendor` | Boost.SML 1.2.0 |
 
-It targets ROS 2 Jazzy and C++17. Build it like any colcon workspace:
+It currently targets ROS 2 Jazzy and C++17.
+
+The core `sml_ros2` package is header-only so does not need to be
+built separately. To build the examples:
 
 ```sh
 colcon build --packages-up-to sml_ros2_examples
@@ -46,173 +43,204 @@ colcon test --packages-select sml_ros2 sml_ros2_examples
 
 ## Quick start
 
-A robot must stop while its path is blocked. The state machine is a header without any ROS in it:
+Check out the [examples](sml_ros2_examples) to get a feel for what
+using this package looks like.
 
-```cpp
-#include "boost/sml.hpp"
+Start with the `SpeedLimiter`: see how a simple state machine is
+defined in
+[`speed_limiter.hpp`](sml_ros2_examples/include/sml_ros2_examples/speed_limiter.hpp),
+and how it is used in a node in
+[`speed_limiter_node.cpp`](sml_ros2_examples/src/speed_limiter_node.cpp).
 
-namespace path_guard
-{
-// Events
-struct PathBlocked {};
-struct PathFree {};
+## Boost.SML primer
 
-// States
-struct Driving {};
-struct Halted {};
+Boost.SML is a scalable, C++14, single-header State Machine Library
+with no dependencies. The magic of C++ template metaprogramming lets
+it provide a compact way to define state machines, using _embedded
+UML_ (eUML), a _Domain-Specific Language_ (DSL).
 
-// Everything the machine does to the outside world
-class Ports
-{
-public:
-  virtual ~Ports() = default;
-  virtual void allow_driving(bool allowed) = 0;
-};
+That may sound scary, but for a user it just means that you can write
+short, readable state machines.
 
-struct PathGuard
+This section shows briefly how some common state machine concepts map
+to Boost.SML. For more detail, see the [Boost.SML
+documentation](https://boost-ext.github.io/sml/index.html).
+
+### States
+
+A state is specified as a plain type. Basic states can be defined
+simply as empty structs:
+
+```c++
+struct Stopped {};
+struct Moving {};
+```
+
+### Events
+
+Events are defined similarly:
+
+```c++
+struct ObstacleDetected {};
+struct PathClear {};
+```
+
+### Transitions
+
+A transition combines a source state and an event, and assigns the
+next state:
+
+```c++
+using boost::sml::event;
+using boost::sml::state;
+
+*state<Stopped> + event<PathClear> = state<Moving>,
+state<Moving> + event<ObstacleDetected> = state<Stopped>,
+```
+
+Some things to note here:
+- The asterisk `*` indicates the _entry point_ of a state machine, and
+  the initial state it starts with.
+- You can create state and event instances to simplify notation:
+
+    ```c++
+    auto stopped = state<Stopped>;
+    auto moving = state<Moving>;
+    auto path_clear = event<PathClear>;
+    auto obstacle_detected = event<ObstacleDetected>;
+
+    *stopped + path_clear = moving,
+    moving + obstacle_detected = stopped,
+    ```
+
+### State machine
+
+A state machine is a struct whose `operator()` returns a transition
+table: a comma-separated list of transitions such as those defined
+above, passed to `boost::sml::make_transition_table`:
+
+```c++
+struct StopAndGo
 {
   auto operator()() const
   {
-    using namespace boost::sml;
-    auto const drive = [](Ports & ports) { ports.allow_driving(true); };
-    auto const halt = [](Ports & ports) { ports.allow_driving(false); };
+    using boost::sml::event;
+    using boost::sml::state;
 
-    return make_transition_table(
-      *state<Driving> + on_entry<_> / drive,
-       state<Driving> + event<PathBlocked> = state<Halted>,
-       state<Halted>  + on_entry<_> / halt,
-       state<Halted>  + event<PathFree> = state<Driving>);
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Stopped> + event<PathClear> = state<Moving>,
+      state<Moving> + event<ObstacleDetected> = state<Stopped>
+    );
+    // clang-format on
   }
 };
-}  // namespace path_guard
 ```
 
-The node connects it to ROS. It turns messages on `path_blocked` into events, and implements the
-port by publishing on `driving_allowed`:
+Turning formatting off is helpful to keep the table readable with one
+transition per line.
 
-```cpp
-class PathGuardNode : public rclcpp::Node, public path_guard::Ports
-{
-public:
-  PathGuardNode() : Node{"path_guard"}, machine_{*this, *this}
-  {
-    sml_ros2::bind_subscription<Bool>(
-      machine_, *this, "path_blocked", 10,
-      [](Bool const & msg) -> std::variant<path_guard::PathBlocked, path_guard::PathFree> {
-        if (msg.data) {
-          return path_guard::PathBlocked{};
-        }
-        return path_guard::PathFree{};
-      });
-    sml_ros2::publish_status(machine_, *this, "~/state", 1s);
-    sml_ros2::serve_description(machine_, *this);
-    machine_.start();
-  }
+### Actions
 
-  void allow_driving(bool allowed) override { publisher_->publish(Bool{}.set__data(allowed)); }
+A transition can trigger a side effect by attaching an _action_ to it
+(not to be confused with ROS 2 actions).
 
-private:
-  rclcpp::Publisher<Bool>::SharedPtr publisher_ = create_publisher<Bool>("driving_allowed", 10);
-  sml_ros2::Machine<path_guard::PathGuard, path_guard::Ports> machine_;
+An action is defined as a callable object that does not return a
+value. In its simplest form it can be a lambda without arguments:
+
+```c++
+auto log_moving = []() { puts("Let's go!"); };
+```
+
+It is attached to a transition with a forward slash:
+
+```c++
+*state<Stopped> + event<PathClear> / log_moving = state<Moving>
+```
+
+It is also possible to take the event that triggered the transition as
+an argument, for instance if the event holds additional data:
+
+```c++
+struct SpeedTargetReceived {
+  double target;
 };
+
+auto log_target = [](SpeedTargetReceived const & received) {
+  printf("Speeding up to: %f m/s\n", received.target);
+};
+
+*state<Waiting> + event<SpeedTargetReceived> / log_target = state<Speeding>
 ```
 
-The table is tested without a node:
+### Guards
 
-```cpp
-TEST(PathGuard, HaltsWhileThePathIsBlocked)
-{
-  auto ports = FakePorts{};
-  auto sm = boost::sml::sm<PathGuard>{static_cast<Ports &>(ports)};
+A guard offers an additional verification of a transition: it is a
+callable that returns a `bool`, and the transition only happens when
+the guard returns `true`.
 
-  expect_transitions(sm, step(PathBlocked{}, state<Halted>));
-  EXPECT_FALSE(ports.allowed);
+This can be based on data held by the triggering event, similar to
+described for actions above, but a more typical use case is to perform
+a check based on additional context beyond the immediate event:
 
-  expect_transitions(sm, step(PathFree{}, state<Driving>));
-  EXPECT_TRUE(ports.allowed);
-}
-```
-
-While the node runs, `ros2 topic echo /path_guard/state` shows its state, and
-`ros2 service call /path_guard/describe sml_ros2_interfaces/srv/DescribeStateMachine` returns its
-diagram. [sml_ros2_examples](sml_ros2_examples/README.md) has seven complete nodes, each showing a
-different part of the library.
-
-## State machines in Boost.SML
-
-A Boost.SML state machine is a struct whose `operator()` returns a transition table. States and
-events are plain types, usually empty structs. Each row of the table reads like a sentence:
-
-```cpp
-state<Source> + event<Event> [guard] / action = state<Destination>
-```
-
-"In `Source`, on `Event`, if `guard` holds, run `action` and go to `Destination`." Every part
-except the source state is optional.
-
-### Initial state
-
-`*` marks the state the machine starts in:
-
-```cpp
-*state<Idle> + event<Go> = state<Moving>
-```
-
-### Guards and actions
-
-Guards and actions are callables, usually lambdas. SML passes them what they ask for by type:
-the event, and any object the machine was built with. A guard returns `bool`.
-
-```cpp
+```c++
 struct Context { int retries_left; };
 
+// A guard that checks additional context
 auto const retries_left = [](Context const & ctx) { return ctx.retries_left > 0; };
+// An action that updates the context as a side effect
 auto const use_retry = [](Context & ctx) { --ctx.retries_left; };
-auto const report = [](Ports & ports, Failed const & event) { ports.report(event.reason); };
 
 state<Navigating> + event<Failed> [retries_left] / use_retry = state<Recovering>,
-state<Navigating> + event<Failed> [!retries_left] / report = state<Stopped>,
+state<Navigating> + event<Failed> [!retries_left] = state<Stopped>,
 ```
 
-Rows are tried in order; the first whose guard holds is taken. Several actions run in sequence
-with `/ (first, second)`, and guards combine with `&&`, `||` and `!`. These operators live in
-`boost::sml`, so a table that uses them needs `using namespace boost::sml;`.
-
-Named function objects work too. Diagrams then show their names instead of `guard` and `action`,
-and debug logs instead of the compiler's name for a lambda. The [recovery](sml_ros2_examples/README.md#recovery) example writes one table both
-ways.
+See below how a dependency like such a context is provided using
+`sml_ros2`.
 
 ### Entry and exit actions
 
-`on_entry` and `on_exit` run an action whenever a state is entered or left, however that happens:
+An action can also run whenever a state is entered or left, however
+that happens, using `on_entry` and `on_exit`:
 
-```cpp
+```c++
+using boost::sml::_;
+using boost::sml::on_entry;
+using boost::sml::on_exit;
+
 state<Docking> + on_entry<_> / start_approach,
 state<Docking> + on_exit<_> / stop_approach,
 ```
 
 ### Internal transitions
 
-A row without a destination runs its action and stays in the state, without exit or entry
-actions:
+A transition without a next state runs its action and stays in the
+current state, without running exit or entry actions:
 
-```cpp
+```c++
 state<Docked> + event<DockRequested> / report_docked,
 ```
 
 ### Composite states
 
-A state can be a state machine itself. Its table runs while the outer machine is in it, and
-leaving it runs the exit action of whichever inner state is active:
+A state can be a state machine itself. Its transition table runs while
+the outer machine is in that state. Leaving it runs the exit action of
+whichever inner state is active:
 
-```cpp
+```c++
 struct Operating
 {
   auto operator()() const
   {
-    return make_transition_table(
+    using boost::sml::event;
+    using boost::sml::state;
+
+    // clang-format off
+    return boost::sml::make_transition_table(
       *state<Docked> + event<Go> = state<Navigating>,
-       state<Navigating> + event<Arrived> = state<Docked>);
+      state<Navigating> + event<Arrived> = state<Docked>
+    );
+    // clang-format on
   }
 };
 
@@ -220,88 +248,173 @@ struct Robot
 {
   auto operator()() const
   {
-    return make_transition_table(
+    using boost::sml::event;
+    using boost::sml::state;
+
+    // clang-format off
+    return boost::sml::make_transition_table(
       *state<Operating> + event<EStopPressed> = state<EmergencyStopped>,
-       state<EmergencyStopped> + event<EStopReleased> = state<Operating>);
+      state<EmergencyStopped> + event<EStopReleased> = state<Operating>
+    );
+    // clang-format on
   }
 };
 ```
 
-Marking the inner initial state with `(H)` instead of `*` adds history: re-entering `Operating`
-resumes the inner state it was in, and runs that state's entry action again.
+Marking the inner initial state with `(H)` instead of `*` adds
+_history_: re-entering `Operating` resumes the inner state it was in,
+and runs that state's entry action again:
 
-```cpp
+```c++
+using boost::sml::H;
+
 state<Docked>(H) + event<Go> = state<Navigating>,
 ```
 
 ### Parallel regions
 
-A table with several initial states has several regions. The machine is in one state per region,
-and every event reaches all of them:
+A transition table with several initial states has several
+_regions_. The machine is in one state per region, and every event
+reaches all of them:
 
-```cpp
+```c++
 *state<Idle> + event<Go> = state<Moving>,
- state<Moving> + event<BatteryLow> = state<Idle>,
+state<Moving> + event<BatteryLow> = state<Idle>,
 *state<BatteryOk> + event<BatteryLow> = state<BatteryCritical>,
 ```
 
-Regions suit parts of a robot that constrain each other often. Parts that only exchange a few
-events are usually simpler as separate machines.
-
 ### Terminating
 
-`= X` ends the machine, or the composite state the row belongs to.
+Transitioning to `boost::sml::X` ends the machine, or the composite
+state the transition belongs to:
 
-## ROS 2 capabilities
+```c++
+using boost::sml::X;
 
-All functions below are in namespace `sml_ros2`.
+state<Moving> + event<ShutdownRequested> = X,
+```
+
+## ROS 2 integration
+
+The structure of the state machine can be defined using just
+Boost.SML, without a dependency on ROS. `sml_ros2` provides the tools
+to interface the machine with your node. This section covers the main
+concepts for doing so.
+
+All types and functions below are in namespace `sml_ros2`.
 
 ### Machine
 
-`Machine<Fsm, Deps...>` runs the table `Fsm` inside a node. `Deps` are the objects its guards and
-actions take, usually the ports and a context, passed by reference:
+The class `sml_ros2::Machine` runs the state machine inside a node.
+Create it as a member variable of your node, and pass it a reference
+to the node. Both `rclcpp::Node` and `rclcpp_lifecycle::LifecycleNode`
+are supported:
 
-```cpp
-sml_ros2::Machine<Fsm, Ports, Context> machine_{*this, *this, context_};
+```c++
+class StopAndGoNode : public rclcpp::Node
+{
+  // ...
+
+private:
+  // Swap `StopAndGo` with the type of your state machine
+  sml_ros2::Machine<StopAndGo> machine_{*this};
+};
 ```
 
-- It works with `rclcpp::Node` and `rclcpp_lifecycle::LifecycleNode`.
-- `start()` enters the initial state the first time, so entry actions can use triggers and
-  publishers created after the machine. `pause()` drops events until the next `start()`, which
-  suits a lifecycle node's `on_deactivate`.
-- `process_event(event)` returns whether a transition handled it, and is safe from any thread.
-  Unhandled events are logged at DEBUG, so a forgotten failure path is easy to spot.
-- `is<State>()`, `active_states()`, `last_event()` and `plantuml()` report on the machine.
-- Everything the machine creates runs in its own mutually exclusive callback group, so even a
-  multi-threaded executor never runs two of its callbacks at once.
-- A machine can be destroyed while another thread runs one of its callbacks: it waits for that
-  callback, and later ones do nothing. `close()` does the same without destroying it. A node whose
-  ports use members declared after the machine, such as triggers, calls `machine_.close()` first
-  in its destructor, so no action runs on a half-destroyed node.
+A machine can't be copied or moved, so create it where it is
+declared, as above, or in the node constructor's initializer list.
+
+Use its methods to execute the machine:
+- Call `start()` to enter the initial state the first time. Entry
+  actions can use triggers and publishers created after the
+  machine. Calling `pause()` drops events until the next `start()`,
+  which for instance can be used in a lifecycle node's
+  `on_deactivate`.
+- Call `process_event(event)` to pass in an event. It returns
+  whether a transition handled it.
+- Use `is<State>()`, `active_states()`, `last_event()` and
+  `plantuml()` to inspect the machine.
+- Call `machine_.close()` as the first statement in your node's
+  destructor, to ensure that no action runs on a half-destroyed node.
+
+You can add additional dependencies to the machine's
+constructor. Boost.SML injects those in the right places based on
+their types. A typical use case looks like:
+
+```c++
+class StopAndGoNode : public rclcpp::Node, public Ports
+{
+  // ...
+
+private:
+  Context context_;
+  sml_ros2::Machine<StopAndGo, Ports, Context> machine_{*this, *this, context_};
+};
+```
+
+Here, `Ports` is an interface with methods for actions to call to
+generate outputs (see below), and `Context` is a type that can be used
+to provide additional information to actions and guards, as seen
+earlier. Declare such dependencies before the machine, so they exist
+when it is created.
+
+Some notes:
+- `process_event(event)` is thread safe. It logs unhandled events to
+  `DEBUG`.
+- Everything the machine creates runs in its own mutually exclusive
+  callback group, so it is safe to use it with a multi-threaded
+  executor.
 
 ### Inputs
 
-Each input binding creates a ROS entity in the machine's callback group and hands it to the
-machine, which owns it:
+`sml_ros2` provides several `bind_*` functions to define inputs and
+bind them to state machine events.
 
-```cpp
-bind_subscription<Msg>(machine, node, topic, qos);          // sends Received<Msg>{msg}
-bind_subscription<Msg>(machine, node, topic, qos, mapper);  // sends what the mapper returns
-bind_service<Srv>(machine, node, name, mapper, respond);     // respond(accepted, response)
-bind_timer(machine, node, period);                           // sends Tick
-```
+1. `bind_subscription<Msg>(machine, node, topic, qos)`
 
-A mapper returns an event, a `std::optional<Event>` (empty sends nothing), a
-`std::variant<Events...>` (one message, several possible events), or nothing at all. A service
-response says whether the request's event caused a transition, so a request that makes no sense in
-the current state is rejected.
+    Creates a subscription and sends `Received<Msg>{msg}` events to
+    the state machine.
+2. `bind_subscription<Msg>(machine, node, topic, qos, mapper)`
+
+    Same as 1., but each received message is passed to `mapper` and
+    the result is sent to the state machine.
+3. `bind_service<Srv>(machine, node, name, mapper, respond)`
+
+    Creates a service. All received requests (type `Srv::Request`) are
+    passed to `mapper` and the result is sent to the state
+    machine. After that the `respond` function is called, with
+    arguments `bool handled, Srv::Response & response` to determine
+    the service response. The `handled` flag indicates whether the
+    event resulted in a transition.
+4. `bind_timer(machine, node, period)`
+
+    Creates a timer on the given node that sends a `Tick` event to the
+    state machine every period. It follows the node's clock, so also
+    simulated time.
+
+A mapper can return:
+- an event
+- an `std::optional<Event>`; if empty, no event will be sent to the
+  state machine
+- an `std::variant<Events...>`; when several event types are possible,
+  e.g. a classification of the input
 
 ### Outputs: ports and triggers
 
-Table actions call a ports interface; the node implements it. For calls whose result matters, a
-trigger turns every outcome into an event:
+Define an interface for the state machine to provide outputs or any
+other type of side effect; also named 'Ports'. A typical pattern is
+for your node to implement those ports, to for instance publish
+messages or call external services and actions.
 
-```cpp
+This package provides `ServiceTrigger<Srv>` and
+`ActionTrigger<Action>` helpers for when the results of service or
+action calls should feed back into the state machine. Together with
+the `ServiceEvents` and `ActionEvents` types they determine what
+events should be sent to the state machine based on the different
+possible outcomes of the calls. Like the machine, they are best
+declared as members, after the machine. For example:
+
+```c++
 ServiceTrigger<SetBool> enable_{
   machine_, *this, "motor_driver/enable",
   ServiceEvents<SetBool>{}
@@ -314,74 +427,91 @@ ActionTrigger<DockRobot> dock_{
     .on_succeeded([](auto const &) { return DockingSucceeded{}; })
     .on_failed([](ActionFailed<DockRobot> const &) { return DockingFailed{}; })};
 
-void dock() override { dock_.send(goal, 60s); }  // the port method
+// The port method
+void dock() override { dock_.send(goal, 60s); }
 ```
 
-- `ServiceTrigger::call(request, timeout)` sends `ServiceResponse<S>{response}` or
-  `ServiceFailed<S>{reason}`, where the reason is `Unavailable` or `TimedOut`.
-- `ActionTrigger::send(goal, deadline)` sends `ActionSucceeded<A>{result}` or
-  `ActionFailed<A>{reason, result}`. The reason is `Unavailable`, `Rejected`, `Aborted`,
-  `Canceled` or `TimedOut`; the result is there for aborted and canceled goals. Feedback is
-  ignored unless `on_feedback` maps it.
+- `ServiceTrigger::call(request, timeout)` sends
+  `ServiceResponse<S>{response}` or `ServiceFailed<S>{reason}`, where
+  the reason is `Unavailable` or `TimedOut`.
+- `ActionTrigger::send(goal, deadline)` sends
+  `ActionSucceeded<A>{result}` or `ActionFailed<A>{reason, result}`.
+  The reason is `Unavailable`, `Rejected`, `Aborted`, `Canceled` or
+  `TimedOut`; the result is there for aborted and canceled
+  goals. Feedback is ignored unless `on_feedback` maps it.
 - Without a mapper, the generic events above are sent as they are.
-- A new call or goal replaces the previous one, whose late results are dropped. A replaced goal,
-  and one past its deadline, is cancelled on the server. `cancel()` stops the current one without
-  an event.
-- An unavailable server is reported through the executor, never from inside the port call, so a
-  table action never re-enters the machine.
+- A new call or goal replaces the previous one, whose late results are
+  dropped. A replaced goal, and one past its deadline, is canceled on
+  the server. `cancel()` stops the current one without an event.
+- An unavailable server is reported through the executor, never from
+  inside the port call, so an action in the transition table never
+  re-enters the machine.
 
 ### Action server
 
-`ActionServer<A>` offers an action whose goals become `GoalReceived<A>{goal}` and whose cancel
-requests become `CancelRequested<A>`. Each is accepted only if its event causes a transition.
-Port methods report progress with `publish_feedback` and end the goal with `succeed`, `abort` or
-`canceled`. It handles one goal at a time.
+`ActionServer<A>` offers an action whose goals become
+`GoalReceived<A>{goal}` events, and whose cancel requests become
+`CancelRequested<A>` events. Each is accepted only if its event causes
+a transition. Port methods report progress with `publish_feedback`,
+and end the goal with `succeed`, `abort` or `canceled`. It handles one
+goal at a time.
 
 ### State hooks
 
-Hooks attach node code to states from outside the table. They suit presentation, such as status
-lights; behaviour belongs in the table.
+Hooks attach node code to states from outside the transition
+table. They suit presentation, such as status lights; behaviour
+belongs in the table.
 
-```cpp
+```c++
 machine_.on_enter<Docking>([this] { docking_since_ = now(); });
 machine_.on_exit<Docking>([this] { /* ... */ });
 machine_.while_in<Docking>(500ms, [this] { publish_progress(); });
-machine_.timeout<Docking, DockingTimedOut>(30s);  // sends DockingTimedOut after 30 s in Docking
+// Sends DockingTimedOut after 30 s in Docking
+machine_.timeout<Docking, DockingTimedOut>(30s);
 ```
 
-Durations are `std::chrono::duration<double>` in seconds, so both `500ms` and a parameter such as
-`std::chrono::duration<double>{declare_parameter("timeout", 30.0)}` work. Timers follow the node's
-clock, including simulated time.
+Durations are `std::chrono::duration<double>` in seconds, so both
+`500ms` and a parameter such as
+`std::chrono::duration<double>{declare_parameter("timeout", 30.0)}`
+work. Timers follow the node's clock, so also simulated time.
 
 ### Introspection
 
 - `publish_status(machine, node, "~/state", 1s)` publishes a
-  `sml_ros2_interfaces/msg/StateMachineStatus` whenever the state changes and once per period. It
-  holds one path of state names per region, outermost first, and the last handled event.
-- `serve_description(machine, node)` offers `~/describe`, which returns the transition table as
-  PlantUML. Lambdas show as `action` and `guard`; named function objects show their names.
-  Combinations show as written, such as `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
-- Transitions are logged at INFO through the node's logger; events, guards and actions at DEBUG.
+  `sml_ros2_interfaces/msg/StateMachineStatus` whenever the state
+  changes, and once per period. It holds one path of state names per
+  region, outermost first, and the last handled event.
+- `serve_description(machine, node)` offers `~/describe`, which
+  returns the transition table as PlantUML. Lambdas show as `action`
+  and `guard`; named function objects show their names. Combinations
+  show as written, such as
+  `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
+- Transitions are logged at `INFO` through the node's logger; events,
+  guards and actions at `DEBUG`.
 
 ### Testing
 
 Tests come at two levels:
 
-- **The table, without ROS.** `sml_ros2/testing.hpp` runs a scenario and reports the first step
-  that ends in the wrong state, with the active states of every region:
-  ```cpp
-  expect_transitions(sm,
-    step(DockRequested{}, state<Docking>),
-    step(ChargingStarted{}, state<Docked>));
-  ```
-- **The node's wiring.** `sml_ros2/fake_servers.hpp` offers `FakeActionServer<A>` and
-  `FakeService<S>`, which stand in for the real servers on a test node. They record what they
-  receive; the test decides how each goal ends, can make goals be rejected, and can make the
-  service stop answering.
+- **The transition table, without ROS.** `sml_ros2/testing.hpp` runs
+  a scenario and reports the first step that ends in the wrong state,
+  with the active states of every region:
+
+    ```c++
+    expect_transitions(sm,
+      step(DockRequested{}, state<Docking>),
+      step(ChargingStarted{}, state<Docked>));
+    ```
+- **The node's wiring.** `sml_ros2/fake_servers.hpp` offers
+  `FakeActionServer<A>` and `FakeService<S>`, which stand in for the
+  real servers on a test node. They record what they receive; the test
+  decides how each goal ends, can make goals be rejected, and can make
+  the service stop answering.
 
 ## Caveats
 
-- An action server that disappears during a goal is noticed by checking the ROS graph every
-  second while the goal is active. The goal fails as `Unavailable` about two seconds after the
-  server goes.
-- A service server that disappears during a call is not noticed. Give calls a timeout.
+- An action server that disappears during a goal is noticed by
+  checking the ROS graph every second while the goal is active. The
+  goal fails as `Unavailable` about two seconds after the server goes.
+- A service server that disappears during a call is not noticed. Give
+  calls a timeout.
