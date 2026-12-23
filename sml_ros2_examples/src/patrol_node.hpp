@@ -30,6 +30,7 @@
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "sml_ros2/action_server.hpp"
 #include "sml_ros2/action_trigger.hpp"
+#include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
@@ -60,11 +61,11 @@ public:
       machine_, *this, "patrol",
       sml_ros2::ActionServerEvents<FollowWaypoints>{}
         .on_goal([this](FollowWaypoints::Goal const & goal) { return take_route(goal); })
-        .on_cancel([] { return PatrolCanceled{}; })},
+        .on_cancel(PatrolCanceled{})},
     navigate_{
       machine_, *this, "navigate_to_pose",
       sml_ros2::ActionEvents<NavigateToPose>{}
-        .on_succeeded([](auto const &) { return NavigationSucceeded{}; })
+        .on_succeeded(NavigationSucceeded{})
         .on_failed([this](sml_ros2::ActionFailed<NavigateToPose> const & failure) {
           RCLCPP_WARN(get_logger(), "Navigation %s", sml_ros2::to_string(failure.reason));
           return NavigationFailed{};

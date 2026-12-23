@@ -54,7 +54,8 @@ struct IgnoreFeedback
 
 // Says what an ActionTrigger sends for each outcome. Each mapper returns what
 // the mappers of inputs return: an event, std::optional<Event>,
-// std::variant<Events...> or nothing. By default:
+// std::variant<Events...> or nothing. An event can take the place of a mapper
+// that always returns it. By default:
 // - success sends ActionSucceeded<Action>{result};
 // - a failure sends ActionFailed<Action>{reason, result};
 // - feedback is ignored.
@@ -63,25 +64,32 @@ template <
   class OnFailed = detail::SendAsIs, class OnFeedback = detail::IgnoreFeedback>
 struct ActionEvents
 {
-  // `f(Result const &)`
+  // `f(Result const &)`, or an event
   template <class F>
-  ActionEvents<Action, F, OnFailed, OnFeedback> on_succeeded(F f) const
+  ActionEvents<Action, detail::MapperFor<F, typename Action::Result const &>, OnFailed, OnFeedback>
+  on_succeeded(F f) const
   {
-    return {std::move(f), map_failure, map_feedback};
+    return {
+      detail::to_mapper<typename Action::Result const &>(std::move(f)), map_failure, map_feedback};
   }
 
-  // `f(ActionFailed<Action> const &)`
+  // `f(ActionFailed<Action> const &)`, or an event
   template <class F>
-  ActionEvents<Action, OnSucceeded, F, OnFeedback> on_failed(F f) const
+  ActionEvents<Action, OnSucceeded, detail::MapperFor<F, ActionFailed<Action> const &>, OnFeedback>
+  on_failed(F f) const
   {
-    return {map_success, std::move(f), map_feedback};
+    return {
+      map_success, detail::to_mapper<ActionFailed<Action> const &>(std::move(f)), map_feedback};
   }
 
-  // `f(Feedback const &)`
+  // `f(Feedback const &)`, or an event
   template <class F>
-  ActionEvents<Action, OnSucceeded, OnFailed, F> on_feedback(F f) const
+  ActionEvents<
+    Action, OnSucceeded, OnFailed, detail::MapperFor<F, typename Action::Feedback const &>>
+  on_feedback(F f) const
   {
-    return {map_success, map_failure, std::move(f)};
+    return {
+      map_success, map_failure, detail::to_mapper<typename Action::Feedback const &>(std::move(f))};
   }
 
   OnSucceeded map_success;

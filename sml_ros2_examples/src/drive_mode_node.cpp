@@ -62,8 +62,7 @@ private:
   void bind_request(std::string const & name, Event event)
   {
     sml_ros2::bind_service<Trigger>(
-      machine_, *this, name, [event](Trigger::Request const &) { return event; },
-      [](bool accepted, Trigger::Response & response) {
+      machine_, *this, name, event, [](bool accepted, Trigger::Response & response) {
         response.success = accepted;
         response.message = accepted ? "OK" : "Not possible in the current mode";
       });

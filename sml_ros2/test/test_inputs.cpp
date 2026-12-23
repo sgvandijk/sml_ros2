@@ -107,6 +107,16 @@ TEST_F(InputsTest, SubscriptionSendsTheEventAVariantHolds)
   EXPECT_EQ(std::any_cast<Positive>(machine_.events.front()).value, 3);
 }
 
+TEST_F(InputsTest, SendsAnEventGivenInPlaceOfAMapper)
+{
+  sml_ros2::bind_subscription<Int32>(machine_, *node_, "numbers", 10, Positive{42});
+
+  publish_until(Int32{}.set__data(7), [this] { return !machine_.events.empty(); });
+
+  ASSERT_FALSE(machine_.events.empty());
+  EXPECT_EQ(std::any_cast<Positive>(machine_.events.front()).value, 42);
+}
+
 TEST_F(InputsTest, ServiceRespondsWhetherTheMachineAcceptedTheEvent)
 {
   struct ResetRequested

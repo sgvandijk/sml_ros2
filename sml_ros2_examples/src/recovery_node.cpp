@@ -20,6 +20,7 @@
 #include "nav2_msgs/srv/clear_entire_costmap.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sml_ros2/action_trigger.hpp"
+#include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
@@ -34,7 +35,7 @@ auto clear_events(rclcpp::Logger const & logger)
 {
   using ClearEntireCostmap = nav2_msgs::srv::ClearEntireCostmap;
   return sml_ros2::ServiceEvents<ClearEntireCostmap>{}
-    .on_response([](auto const &) { return CostmapCleared{}; })
+    .on_response(CostmapCleared{})
     .on_failed([logger](sml_ros2::ServiceFailed<ClearEntireCostmap> const & failure) {
       RCLCPP_WARN(logger, "Clearing the costmap %s", sml_ros2::to_string(failure.reason));
       return CostmapCleared{};
@@ -57,7 +58,7 @@ public:
     navigate_{
       machine_, *this, "navigate_to_pose",
       sml_ros2::ActionEvents<NavigateToPose>{}
-        .on_succeeded([](auto const &) { return NavigationSucceeded{}; })
+        .on_succeeded(NavigationSucceeded{})
         .on_failed([this](sml_ros2::ActionFailed<NavigateToPose> const & failure) {
           RCLCPP_WARN(get_logger(), "Navigation %s", sml_ros2::to_string(failure.reason));
           return NavigationFailed{};

@@ -414,6 +414,13 @@ A mapper can return:
 - an `std::variant<Events...>`; when several event types are possible,
   e.g. a classification of the input
 
+If the input's content doesn't matter, pass the event itself instead
+of a mapper:
+
+```c++
+bind_subscription<Empty>(machine_, *this, "go", 10, PathClear{});
+```
+
 ### Outputs: ports and triggers
 
 Define an interface for the state machine to provide outputs or any
@@ -433,14 +440,17 @@ declared as members, after the machine. For example:
 ServiceTrigger<SetBool> enable_{
   machine_, *this, "motor_driver/enable",
   ServiceEvents<SetBool>{}
-    .on_response([](SetBool::Response const &) { return MotorsEnabled{}; })
-    .on_failed([](ServiceFailed<SetBool> const &) { return EnableFailed{}; })};
+    .on_response(MotorsEnabled{})
+    .on_failed(EnableFailed{})};
 
 ActionTrigger<DockRobot> dock_{
   machine_, *this, "dock_robot",
   ActionEvents<DockRobot>{}
-    .on_succeeded([](auto const &) { return DockingSucceeded{}; })
-    .on_failed([](ActionFailed<DockRobot> const &) { return DockingFailed{}; })};
+    .on_succeeded(DockingSucceeded{})
+    .on_failed([this](ActionFailed<DockRobot> const & failure) {
+      RCLCPP_WARN(get_logger(), "Docking %s", to_string(failure.reason));
+      return DockingFailed{};
+    })};
 
 // The port method
 void dock() override { dock_.send(goal, 60s); }
@@ -454,7 +464,8 @@ void dock() override { dock_.send(goal, 60s); }
   The reason is `Unavailable`, `Rejected`, `Aborted`, `Canceled` or
   `TimedOut`; the result is there for aborted and canceled
   goals. Feedback is ignored unless `on_feedback` maps it.
-- Without a mapper, the generic events above are sent as they are.
+- As with inputs, pass an event, or a mapper that returns one. Without
+  either, the generic events above are sent as they are.
 - A new call or goal replaces the previous one, whose late results are
   dropped. A replaced goal, and one past its deadline, is canceled on
   the server. `cancel()` stops the current one without an event.

@@ -53,7 +53,8 @@ struct DefaultCancelRequested
 }  // namespace detail
 
 // Says what an ActionServer sends for goals and cancel requests. Each mapper
-// returns what the mappers of inputs return. By default a goal sends
+// returns what the mappers of inputs return. An event can take the place of a
+// mapper that always returns it. By default a goal sends
 // GoalReceived<Action>{goal} and a cancel request sends
 // CancelRequested<Action>.
 template <
@@ -61,18 +62,19 @@ template <
   class OnCancel = detail::DefaultCancelRequested<Action>>
 struct ActionServerEvents
 {
-  // `f(Goal const &)`
+  // `f(Goal const &)`, or an event
   template <class F>
-  ActionServerEvents<Action, F, OnCancel> on_goal(F f) const
+  ActionServerEvents<Action, detail::MapperFor<F, typename Action::Goal const &>, OnCancel> on_goal(
+    F f) const
   {
-    return {std::move(f), map_cancel};
+    return {detail::to_mapper<typename Action::Goal const &>(std::move(f)), map_cancel};
   }
 
-  // `f()`
+  // `f()`, or an event
   template <class F>
-  ActionServerEvents<Action, OnGoal, F> on_cancel(F f) const
+  ActionServerEvents<Action, OnGoal, detail::MapperFor<F>> on_cancel(F f) const
   {
-    return {map_goal, std::move(f)};
+    return {map_goal, detail::to_mapper(std::move(f))};
   }
 
   OnGoal map_goal;

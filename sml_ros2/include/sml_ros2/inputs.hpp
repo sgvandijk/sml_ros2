@@ -43,6 +43,9 @@
 // - std::variant<Events...>: the alternative it holds is sent;
 // - nothing (void): nothing is sent, for mappers that only log or present.
 //
+// Where the input itself doesn't matter, an event can take the mapper's place:
+// `PathClear{}` does the same as `[](auto const &) { return PathClear{}; }`.
+//
 // The machine owns the subscription, service or timer created for it.
 
 namespace sml_ros2
@@ -57,6 +60,48 @@ template <class Machine, class... Events>
 bool dispatch(Machine & machine, std::variant<Events...> const & event);
 
 // Mapper that sends what it is given
+// A mapper that returns the same event for every input
+template <class Event>
+struct Always
+{
+  template <class... Args>
+  Event const & operator()(Args const &...) const
+  {
+    return event;
+  }
+
+  Event event;
+};
+
+template <class T, class = void>
+struct IsFunctionObject : std::is_function<std::remove_pointer_t<T>>
+{
+};
+template <class T>
+struct IsFunctionObject<T, std::void_t<decltype(&T::operator())>> : std::true_type
+{
+};
+
+// The mapper for inputs of type Args: `f` itself, or if `f` is an event, a
+// mapper that always returns it
+template <class... Args, class F>
+auto to_mapper(F f)
+{
+  if constexpr (std::is_invocable_v<F const &, Args...>) {
+    return f;
+  } else {
+    // Without this, it would be sent as if it were an event
+    static_assert(
+      !IsFunctionObject<F>::value,
+      "This mapper cannot be called with its input. Check its parameters, and that it is not "
+      "mutable.");
+    return Always<F>{std::move(f)};
+  }
+}
+
+template <class F, class... Args>
+using MapperFor = decltype(to_mapper<Args...>(std::declval<F>()));
+
 struct SendAsIs
 {
   template <class Event>
@@ -86,13 +131,13 @@ void bind_subscription(
   auto options = rclcpp::SubscriptionOptions{};
   options.callback_group = machine.callback_group();
   detail::MachineAccess::own(
-    machine,
-    node.template create_subscription<Msg>(
-      topic, qos,
-      [ref = detail::MachineAccess::ref(machine), mapper = std::move(mapper)](Msg const & msg) {
-        ref.use([&](Machine & m) { detail::map_and_dispatch(m, mapper, msg); });
-      },
-      options));
+    machine, node.template create_subscription<Msg>(
+               topic, qos,
+               [ref = detail::MachineAccess::ref(machine),
+                mapper = detail::to_mapper<Msg const &>(std::move(mapper))](Msg const & msg) {
+                 ref.use([&](Machine & m) { detail::map_and_dispatch(m, mapper, msg); });
+               },
+               options));
 }
 
 // Sends Received<Msg>{msg} for every message
@@ -113,7 +158,8 @@ void bind_service(
   detail::MachineAccess::own(
     machine, node.template create_service<Service>(
                name,
-               [ref = detail::MachineAccess::ref(machine), mapper = std::move(mapper),
+               [ref = detail::MachineAccess::ref(machine),
+                mapper = detail::to_mapper<typename Service::Request const &>(std::move(mapper)),
                 respond = std::move(respond)](
                  std::shared_ptr<typename Service::Request> const request,
                  std::shared_ptr<typename Service::Response> response) {

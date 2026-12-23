@@ -50,8 +50,8 @@ public:
     server_{
       machine_, *this, "dock_robot",
       sml_ros2::ActionServerEvents<DockRobot>{}
-        .on_goal([](DockRobot::Goal const &) { return docking::DockRequested{}; })
-        .on_cancel([] { return docking::CancelDocking{}; })}
+        .on_goal(docking::DockRequested{})
+        .on_cancel(docking::CancelDocking{})}
   {
     sml_ros2::bind_subscription<Bool>(
       machine_, *this, "charging", rclcpp::QoS{1}.transient_local(),

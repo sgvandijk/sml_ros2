@@ -48,7 +48,8 @@ struct DefaultServiceResponse
 
 // Says what a ServiceTrigger sends for each outcome. Each mapper returns what
 // the mappers of inputs return: an event, std::optional<Event>,
-// std::variant<Events...> or nothing. By default:
+// std::variant<Events...> or nothing. An event can take the place of a mapper
+// that always returns it. By default:
 // - a response sends ServiceResponse<Service>{response};
 // - a failure sends ServiceFailed<Service>{reason}.
 template <
@@ -56,18 +57,20 @@ template <
   class OnFailed = detail::SendAsIs>
 struct ServiceEvents
 {
-  // `f(Response const &)`
+  // `f(Response const &)`, or an event
   template <class F>
-  ServiceEvents<Service, F, OnFailed> on_response(F f) const
+  ServiceEvents<Service, detail::MapperFor<F, typename Service::Response const &>, OnFailed>
+  on_response(F f) const
   {
-    return {std::move(f), map_failure};
+    return {detail::to_mapper<typename Service::Response const &>(std::move(f)), map_failure};
   }
 
-  // `f(ServiceFailed<Service> const &)`
+  // `f(ServiceFailed<Service> const &)`, or an event
   template <class F>
-  ServiceEvents<Service, OnResponse, F> on_failed(F f) const
+  ServiceEvents<Service, OnResponse, detail::MapperFor<F, ServiceFailed<Service> const &>>
+  on_failed(F f) const
   {
-    return {map_response, std::move(f)};
+    return {map_response, detail::to_mapper<ServiceFailed<Service> const &>(std::move(f))};
   }
 
   OnResponse map_response;

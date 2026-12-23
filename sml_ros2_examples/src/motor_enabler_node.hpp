@@ -19,6 +19,7 @@
 #include <variant>
 
 #include "rclcpp/rclcpp.hpp"
+#include "sml_ros2/events.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2/service_trigger.hpp"
