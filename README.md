@@ -6,9 +6,25 @@ Lightweight C++ state machines for ROS 2: define your node's states
 and transitions in a few readable lines, and sml_ros2 connects them to
 topics, services and actions.
 
-![The patrol example: a state machine in a node that offers an action, listens to a topic, and calls an action and a service](doc/overview.svg)
+This is a door that opens and closes with a button, and closes itself
+after a while:
 
-Built on [Boost.SML](https://github.com/boost-ext/sml).
+```c++
+*state<Closed> + event<ButtonPressed> / call<&Ports::move_door, true>  = state<Open>,
+ state<Open>   + event<ButtonPressed> / call<&Ports::move_door, false> = state<Closed>,
+ state<Open>   + event<AutoClose>     / call<&Ports::move_door, false> = state<Closed>
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Closed
+  Closed --> Open : ButtonPressed / move_door(true)
+  Open --> Closed : ButtonPressed / move_door(false)
+  Open --> Closed : AutoClose / move_door(false)
+```
+
+The [quick start](#quick-start) turns it into a complete node.
 
 ## Features
 
@@ -21,39 +37,198 @@ Built on [Boost.SML](https://github.com/boost-ext/sml).
 - **A thin interface triggers your node's behaviour**: transitions
   call your callbacks to publish, call services and actions, or do
   anything else.
-- **Run-time introspection**, by publishing active states, a generated
-  PlantUML diagram behind a service, and transition logging.
+- **Look inside a running machine** through a topic with its active
+  states, a generated diagram, and transition logging.
+- **Easy to test**: check the transition table without ROS, and your
+  node against fake services and actions.
 
-The repository holds four packages:
-
-| Package | What it holds |
-| --- | --- |
-| `sml_ros2` | The main library |
-| `sml_ros2_interfaces` | Status message and description service interface |
-| `sml_ros2_examples` | Collection of example nodes; see [its README](sml_ros2_examples/README.md) |
-| `boost_sml_vendor` | Boost.SML 1.2.0 |
-
-It supports ROS 2 Jazzy, Lyrical and Rolling, and C++17. The examples
-use Nav2's messages; on Rolling, build `nav2_msgs` from source.
-
-The core `sml_ros2` package is header-only so does not need to be
-built separately. To build the examples:
-
-```sh
-colcon build --packages-up-to sml_ros2_examples
-colcon test --packages-select sml_ros2 sml_ros2_examples
-```
+Built on [Boost.SML](https://github.com/boost-ext/sml). Supports ROS 2
+Jazzy, Lyrical and Rolling, and needs C++17.
 
 ## Quick start
 
-Check out the [examples](sml_ros2_examples) to get a feel for what
-using this package looks like.
+### Install
 
-Start with the `SpeedLimiter`: see how a simple state machine is
-defined in
-[`speed_limiter.hpp`](sml_ros2_examples/include/sml_ros2_examples/speed_limiter.hpp),
-and how it is used in a node in
-[`speed_limiter_node.cpp`](sml_ros2_examples/src/speed_limiter_node.cpp).
+Clone sml_ros2 into your workspace and build it:
+
+```sh
+git clone https://github.com/sgvandijk/sml_ros2.git src/sml_ros2
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to sml_ros2
+source install/setup.bash
+```
+
+On Rolling, add `--skip-keys nav2_msgs` to the `rosdep` command. Only
+the examples need it, and it is not released there.
+
+### Write a node
+
+This is the whole door node, in a package called `door`:
+
+```c++
+#include <chrono>
+#include <memory>
+
+#include "boost/sml.hpp"
+#include "rclcpp/rclcpp.hpp"
+#include "sml_ros2/call.hpp"
+#include "sml_ros2/inputs.hpp"
+#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/machine.hpp"
+#include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/empty.hpp"
+
+// Events
+struct ButtonPressed {};
+struct AutoClose {};
+
+// States
+struct Closed {};
+struct Open {};
+
+// What the state machine can make the node do
+struct Ports
+{
+  virtual ~Ports() = default;
+  virtual void move_door(bool open) = 0;
+};
+
+// The behaviour: from + event / action = to
+struct Door
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    using sml_ros2::call;
+
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Closed> + event<ButtonPressed> / call<&Ports::move_door, true>  = state<Open>,
+       state<Open>   + event<ButtonPressed> / call<&Ports::move_door, false> = state<Closed>,
+       state<Open>   + event<AutoClose>     / call<&Ports::move_door, false> = state<Closed>
+    );
+    // clang-format on
+  }
+};
+
+class DoorNode : public rclcpp::Node, public Ports
+{
+public:
+  DoorNode() : Node{"door"}
+  {
+    // A message on `button` sends an event, and so does staying open for 5 s
+    sml_ros2::bind_subscription<std_msgs::msg::Empty>(
+      machine_, *this, "button", 10, ButtonPressed{});
+    machine_.timeout<Open, AutoClose>(std::chrono::seconds{5});
+
+    sml_ros2::enable_inspection(machine_, *this);
+    machine_.start();
+  }
+
+  ~DoorNode() override { machine_.close(); }
+
+  void move_door(bool open) override { motor_->publish(std_msgs::msg::Bool{}.set__data(open)); }
+
+private:
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr motor_ =
+    create_publisher<std_msgs::msg::Bool>("door_open", 10);
+  sml_ros2::Machine<Door, Ports> machine_{*this, *this};
+};
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<DoorNode>());
+  rclcpp::shutdown();
+}
+```
+
+Its `CMakeLists.txt`:
+
+```cmake
+cmake_minimum_required(VERSION 3.10)
+project(door)
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sml_ros2 REQUIRED)
+find_package(std_msgs REQUIRED)
+
+add_executable(door src/door_node.cpp)
+target_link_libraries(door sml_ros2::sml_ros2 rclcpp::rclcpp ${std_msgs_TARGETS})
+install(TARGETS door DESTINATION lib/${PROJECT_NAME})
+
+ament_package()
+```
+
+And the dependencies in its `package.xml`:
+
+```xml
+<buildtool_depend>ament_cmake</buildtool_depend>
+<depend>rclcpp</depend>
+<depend>sml_ros2</depend>
+<depend>std_msgs</depend>
+```
+
+### Run it
+
+Build and start the node:
+
+```sh
+colcon build --packages-select door
+source install/setup.bash
+ros2 run door door
+```
+
+Press the button from another terminal, and look at the state:
+
+```sh
+ros2 topic pub --once /button std_msgs/msg/Empty
+ros2 topic echo /door/state
+```
+
+The node logs every transition. The door closes after 5 seconds:
+
+```
+[door]: [Door][transition] Closed -> Open
+[door]: [Door][transition] Open -> Closed
+```
+
+## Examples
+
+The [examples](sml_ros2_examples/README.md) are small robot nodes that
+each show a different part of the package, from a speed limiter to a
+patrol that recharges on the way:
+
+![The patrol example: a state machine in a node that offers an action, listens to a topic, and calls an action and a service](doc/overview.svg)
+
+Build them with `colcon build --packages-up-to sml_ros2_examples`. They
+use Nav2's messages; on Rolling, build `nav2_msgs` from source.
+
+## When to use it
+
+sml_ros2 fits when a node's behaviour is a set of modes with clear
+rules for moving between them, and you want to see those rules in one
+place, checked by the compiler. The machine lives inside an ordinary
+C++ node, so you can add it to a node you already have.
+
+Something else may fit better if you:
+
+- write your nodes in Python: see
+  [YASMIN](https://github.com/uleroboticsgroup/yasmin);
+- want to change behaviour without recompiling, or compose it from many
+  reusable parts: see [behaviour
+  trees](https://github.com/BehaviorTree/BehaviorTree.ROS2).
+
+## Packages
+
+| Package | What it holds |
+| --- | --- |
+| `sml_ros2` | The main library, header-only |
+| `sml_ros2_interfaces` | Status message and description service interface |
+| `sml_ros2_examples` | Collection of example nodes |
+| `boost_sml_vendor` | Boost.SML 1.2.0 |
 
 ## Boost.SML primer
 
