@@ -15,8 +15,8 @@ ros2 topic echo /speed_limiter/state
 ros2 service call /speed_limiter/describe sml_ros2_interfaces/srv/DescribeStateMachine
 ```
 
-The diagrams below come from that service. The guards and actions are named function objects, so
-the diagrams show their names; [recovery](#recovery) compares this with lambdas.
+The diagrams below come from that service. The guards and actions are named function objects or
+methods, so the diagrams show their names; [recovery](#recovery) compares this with lambdas.
 
 | Example | Inputs | Outputs | Also shows |
 | --- | --- | --- | --- |
@@ -195,7 +195,9 @@ With lambdas:
   | Reuse in other tables | yes | no |
   | Where the code is | apart from the table, and longer | next to the table |
 
-  Structs suit tables that others read as diagrams; lambdas suit quick sketches.
+  Structs suit tables that others read as diagrams; lambdas suit quick sketches. An action or
+  guard that only calls a method needs neither: [patrol](#patrol) names the method in the table with
+  `call`.
 - **Two kinds of trigger.** Goals go out through an `ActionTrigger` for Nav2's `NavigateToPose`,
   and the costmaps are cleared through two `ServiceTrigger`s. A failed clear is logged and the
   robot tries again regardless.
@@ -232,8 +234,9 @@ full. It brings together everything the other examples show one at a time.
   `IsLow` and `IsFull` compare with the `Levels` from the parameters. `PatrolRequested` carries the
   number of waypoints, which `StartRoute` stores in the `Route`.
 - **The same event, two meanings.** `NavigationSucceeded` moves on to the next waypoint in
-  `Driving`, but means "at the charger" in `ToCharger`. The guards `[more]` and `[last]` on the
-  diagram are `MoreWaypoints` and `!MoreWaypoints`.
+  `Driving`, but means "at the charger" in `ToCharger`.
+- **Ports called from the table.** Actions that only call a port use `call`, such as
+  `call<&Ports::report_failed, Failure::Charging>`. The diagram shows the method and its arguments.
 - **Mapping a service response.** `charger/enable` answers with a `success` field. Only a refusal,
   or a call that fails, becomes `ChargerFailed`; the mapper returns an empty `std::optional`
   otherwise.

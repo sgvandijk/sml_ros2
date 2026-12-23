@@ -15,10 +15,12 @@ find_package(sml_ros2 REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 
-# The state machines: headers that need SML but not ROS
+# The state machines: headers that need no ROS. Of sml_ros2, they only use
+# call.hpp, which doesn't either.
 add_library(example_machines INTERFACE)
 target_include_directories(example_machines INTERFACE include)
-target_link_libraries(example_machines INTERFACE boost_sml_vendor::boost_sml_vendor)
+target_link_libraries(example_machines INTERFACE
+  boost_sml_vendor::boost_sml_vendor sml_ros2::sml_ros2)
 
 add_executable(speed_limiter src/speed_limiter_node.cpp)
 target_link_libraries(speed_limiter

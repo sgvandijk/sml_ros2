@@ -1,0 +1,131 @@
+// Copyright 2026 Sander van Dijk
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+#include "boost/sml.hpp"
+#include "sml_ros2/call.hpp"
+#include "sml_ros2/detail/sml_types.hpp"
+#include "sml_ros2/dump.hpp"
+
+namespace
+{
+enum class Gear
+{
+  First,
+  Reverse
+};
+
+class Ports
+{
+public:
+  virtual ~Ports() = default;
+  virtual void honk() = 0;
+  virtual void drive(Gear gear) = 0;
+};
+
+class RecordingPorts : public Ports
+{
+public:
+  void honk() override { calls.push_back("honk"); }
+  void drive(Gear gear) override
+  {
+    calls.push_back(gear == Gear::First ? "drive forward" : "drive back");
+  }
+
+  std::vector<std::string> calls;
+};
+
+struct Battery
+{
+  bool is_ok() const { return ok; }
+  void drain() noexcept { ok = false; }
+
+  bool ok = true;
+};
+
+struct Go
+{
+};
+struct Idle
+{
+};
+struct Driving
+{
+};
+
+struct Fsm
+{
+  auto operator()() const
+  {
+    // Also brings in the operators that combine guards and actions
+    using namespace boost::sml;  // NOLINT(build/namespaces)
+    using sml_ros2::call;
+    // clang-format off
+    return make_transition_table(
+      *state<Idle> + event<Go> [call<&Battery::is_ok>]
+        / (call<&Ports::honk>, call<&Ports::drive, Gear::First>) = state<Driving>,
+      state<Idle> + event<Go> [!call<&Battery::is_ok>] / call<&Ports::honk>
+    );
+    // clang-format on
+  }
+};
+
+class CallTest : public ::testing::Test
+{
+protected:
+  Battery battery_;
+  RecordingPorts recorder_;
+  Ports & ports_ = recorder_;
+  boost::sml::sm<Fsm> sm_{battery_, ports_};
+};
+
+TEST_F(CallTest, CallsMethodsWithTheGivenArgumentsAsActions)
+{
+  sm_.process_event(Go{});
+
+  EXPECT_EQ(recorder_.calls, (std::vector<std::string>{"honk", "drive forward"}));
+}
+
+TEST_F(CallTest, UsesTheResultOfAMethodAsAGuard)
+{
+  battery_.ok = false;
+
+  sm_.process_event(Go{});
+
+  EXPECT_TRUE(sm_.is(boost::sml::state<Idle>));
+  EXPECT_EQ(recorder_.calls, (std::vector<std::string>{"honk"}));
+}
+
+TEST_F(CallTest, ChangesTheMachinesOwnDependencyNotACopy)
+{
+  sml_ros2::call<&Battery::drain>(battery_);
+
+  EXPECT_FALSE(battery_.ok);
+}
+
+TEST(CallName, ShowsTheMethodAndItsArgumentsInDiagrams)
+{
+  EXPECT_EQ(
+    sml_ros2::plantuml<Fsm>(),
+    "@startuml\n"
+    "[*] --> Idle\n"
+    "Idle --> Driving : Go [is_ok] / (honk, drive(First))\n"
+    "Idle : Go [!is_ok] / honk\n"
+    "@enduml\n");
+}
+}  // namespace

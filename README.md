@@ -473,6 +473,24 @@ void dock() override { dock_.send(goal, 60s); }
   inside the port call, so an action in the transition table never
   re-enters the machine.
 
+Most actions do nothing but call a port. Use `call` to name the port's
+method in the transition table directly, instead of writing a lambda or
+struct for each:
+
+```c++
+using sml_ros2::call;
+
+state<Navigating> + event<Failed> [call<&Retries::left>]
+  / call<&Ports::clear_costmap, Costmap::Local> = state<Recovering>,
+```
+
+It works for the methods of every dependency, as an action and as a
+guard. Arguments follow the method, and must be known at compile
+time. Diagrams and logs show them too: `clear_costmap(Local)`.
+
+Write a lambda or struct for an action or guard that does more, or
+that uses the event's data.
+
 ### Action server
 
 `ActionServer<A>` offers an action whose goals become
@@ -513,7 +531,7 @@ running machine:
   late joiners get the current states too.
 - The service `~/describe` returns the transition table as
   PlantUML. Lambdas show as `action` and `guard`; named function
-  objects show their names. Combinations show as written, such as
+  objects and methods used with `call` show their names. Combinations show as written, such as
   `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
 
 Use `publish_status` or `serve_description` for only one of the two, or

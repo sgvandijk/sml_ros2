@@ -53,6 +53,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_dump test/test_dump.cpp)
   target_link_libraries(test_dump sml_ros2)
 
+  ament_add_gtest(test_call test/test_call.cpp)
+  target_link_libraries(test_call sml_ros2)
+
   ament_add_gtest(test_introspection test/test_introspection.cpp)
   target_link_libraries(test_introspection sml_ros2)
 

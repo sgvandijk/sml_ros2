@@ -28,20 +28,27 @@
 namespace sml_ros2::detail
 {
 // Strips every qualifier, including those of template arguments and
-// anonymous namespaces (spelled differently by GCC and Clang), so
+// anonymous namespaces (which GCC spells in two ways and Clang in a third), so
 // `a::Received<b::Pose>` becomes `Received<Pose>`.
 inline std::string strip_namespaces(std::string const & name)
 {
   static auto const qualifier =
-    std::regex{R"((\{anonymous\}|\(anonymous namespace\)|[A-Za-z_]\w*)::)"};
+    std::regex{R"((\{anonymous\}|<unnamed>|\(anonymous namespace\)|[A-Za-z_]\w*)::)"};
   return std::regex_replace(name, qualifier, "");
 }
+
+// Specialised for types whose own name says too little
+template <class T>
+struct TypeName
+{
+  static std::string get() { return strip_namespaces(boost::sml::aux::get_type_name<T>()); }
+};
 
 // Computed once per type, since stripping uses a regex
 template <class T>
 std::string const & type_name()
 {
-  static auto const name = strip_namespaces(boost::sml::aux::get_type_name<T>());
+  static auto const name = TypeName<T>::get();
   return name;
 }
 

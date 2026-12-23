@@ -18,6 +18,7 @@
 #include <cstddef>
 
 #include "boost/sml.hpp"
+#include "sml_ros2/call.hpp"
 
 // Drives a route of waypoints on request. When the battery runs low on the
 // way, the robot drives to its charger, charges until full, and then carries
@@ -122,7 +123,7 @@ struct IsFull
   }
 };
 
-// Actions
+// Actions that do more than call a port
 struct StartRoute
 {
   void operator()(PatrolRequested const & request, Route & route, Ports & ports) const
@@ -146,31 +147,6 @@ struct ResumeRoute
     ports.navigate_to_waypoint(route.current);
   }
 };
-struct GoToCharger
-{
-  void operator()(Ports & ports) const { ports.navigate_to_charger(); }
-};
-struct EnableCharger
-{
-  void operator()(Ports & ports) const { ports.enable_charger(); }
-};
-struct StopNavigating
-{
-  void operator()(Ports & ports) const { ports.stop_navigating(); }
-};
-struct ReportDone
-{
-  void operator()(Ports & ports) const { ports.report_done(); }
-};
-struct ReportCanceled
-{
-  void operator()(Ports & ports) const { ports.report_canceled(); }
-};
-struct ReportFailed
-{
-  Failure failure;
-  void operator()(Ports & ports) const { ports.report_failed(failure); }
-};
 
 // The states of an active patrol. Events this table does not handle go on to
 // the Patrol table, such as reaching the last waypoint.
@@ -180,13 +156,16 @@ struct OnPatrol
   {
     // Also brings in the operators that combine guards and actions
     using namespace boost::sml;  // NOLINT(build/namespaces)
+    using sml_ros2::call;
 
     // clang-format off
     return make_transition_table(
       *state<Driving> + event<NavigationSucceeded> [MoreWaypoints{}] / NextWaypoint{},
-      state<Driving> + event<BatteryReading> [IsLow{}] / GoToCharger{} = state<ToCharger>,
+      state<Driving> + event<BatteryReading> [IsLow{}]
+        / call<&Ports::navigate_to_charger> = state<ToCharger>,
 
-      state<ToCharger> + event<NavigationSucceeded> / EnableCharger{} = state<Charging>,
+      state<ToCharger> + event<NavigationSucceeded>
+        / call<&Ports::enable_charger> = state<Charging>,
 
       state<Charging> + event<BatteryReading> [IsFull{}] / ResumeRoute{} = state<Driving>
     );
@@ -199,16 +178,22 @@ struct Patrol
   auto operator()() const
   {
     using namespace boost::sml;  // NOLINT(build/namespaces)
+    using sml_ros2::call;
 
     // clang-format off
     return make_transition_table(
       *state<Idle> + event<PatrolRequested> / StartRoute{} = state<OnPatrol>,
 
-      state<OnPatrol> + event<NavigationSucceeded> [!MoreWaypoints{}] / ReportDone{} = state<Idle>,
-      state<OnPatrol> + event<PatrolCanceled> / (StopNavigating{}, ReportCanceled{}) = state<Idle>,
-      state<OnPatrol> + event<NavigationFailed> / ReportFailed{Failure::Navigation} = state<Idle>,
-      state<OnPatrol> + event<ChargerFailed> / ReportFailed{Failure::Charging} = state<Idle>,
-      state<OnPatrol> + event<ChargingTimedOut> / ReportFailed{Failure::Charging} = state<Idle>
+      state<OnPatrol> + event<NavigationSucceeded> [!MoreWaypoints{}]
+        / call<&Ports::report_done> = state<Idle>,
+      state<OnPatrol> + event<PatrolCanceled>
+        / (call<&Ports::stop_navigating>, call<&Ports::report_canceled>) = state<Idle>,
+      state<OnPatrol> + event<NavigationFailed>
+        / call<&Ports::report_failed, Failure::Navigation> = state<Idle>,
+      state<OnPatrol> + event<ChargerFailed>
+        / call<&Ports::report_failed, Failure::Charging> = state<Idle>,
+      state<OnPatrol> + event<ChargingTimedOut>
+        / call<&Ports::report_failed, Failure::Charging> = state<Idle>
     );
     // clang-format on
   }
