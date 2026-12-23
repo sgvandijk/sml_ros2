@@ -45,7 +45,6 @@ public:
     },
     dock_id_{declare_parameter("dock_id", "home_dock")},
     docking_deadline_{declare_parameter("docking_deadline", 60.0)},
-    machine_{*this, *this},
     dock_{
       machine_, *this, "dock_robot",
       sml_ros2::ActionEvents<DockRobot>{}
@@ -82,7 +81,7 @@ private:
   Context context_;
   std::string dock_id_;
   std::chrono::duration<double> docking_deadline_;
-  sml_ros2::Machine<BatteryManager, Ports> machine_;
+  sml_ros2::Machine<BatteryManager, Ports> machine_{*this, *this};
   sml_ros2::ActionTrigger<DockRobot> dock_;
 };
 }  // namespace battery_manager

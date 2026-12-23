@@ -38,8 +38,7 @@ public:
   DriveModeNode()
   : Node{"drive_mode"},
     autonomy_publisher_{
-      create_publisher<Bool>("autonomy_enabled", rclcpp::QoS{1}.transient_local())},
-    machine_{*this, *this}
+      create_publisher<Bool>("autonomy_enabled", rclcpp::QoS{1}.transient_local())}
   {
     bind_request("~/engage", drive_mode::Engage{});
     bind_request("~/pause", drive_mode::Pause{});
@@ -71,7 +70,7 @@ private:
   }
 
   rclcpp::Publisher<Bool>::SharedPtr autonomy_publisher_;
-  sml_ros2::Machine<drive_mode::DriveMode, drive_mode::Ports> machine_;
+  sml_ros2::Machine<drive_mode::DriveMode, drive_mode::Ports> machine_{*this, *this};
 };
 }  // namespace
 

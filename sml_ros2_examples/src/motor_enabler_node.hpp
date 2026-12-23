@@ -37,7 +37,6 @@ public:
   explicit MotorEnablerNode(rclcpp::NodeOptions const & options = rclcpp::NodeOptions{})
   : Node{"motor_enabler", options},
     call_timeout_{declare_parameter("call_timeout", 1.0)},
-    machine_{*this, *this},
     enable_{
       machine_, *this, "motor_driver/enable",
       sml_ros2::ServiceEvents<SetBool>{}
@@ -71,7 +70,7 @@ public:
 
 private:
   std::chrono::duration<double> call_timeout_;
-  sml_ros2::Machine<MotorEnabler, Ports> machine_;
+  sml_ros2::Machine<MotorEnabler, Ports> machine_{*this, *this};
   sml_ros2::ServiceTrigger<SetBool> enable_;
 };
 }  // namespace motor_enabler

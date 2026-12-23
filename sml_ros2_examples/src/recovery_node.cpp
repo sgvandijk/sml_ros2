@@ -54,7 +54,6 @@ public:
   : Node{"recovery"},
     retries_{static_cast<int>(declare_parameter("max_retries", 2))},
     clear_timeout_{declare_parameter("clear_timeout", 5.0)},
-    machine_{*this, *this, retries_},
     navigate_{
       machine_, *this, "navigate_to_pose",
       sml_ros2::ActionEvents<NavigateToPose>{}
@@ -98,7 +97,7 @@ private:
   Retries retries_;
   std::chrono::duration<double> clear_timeout_;
   PoseStamped goal_;
-  sml_ros2::Machine<RecoveryWithStructs, Ports, Retries> machine_;
+  sml_ros2::Machine<RecoveryWithStructs, Ports, Retries> machine_{*this, *this, retries_};
   sml_ros2::ActionTrigger<NavigateToPose> navigate_;
   sml_ros2::ServiceTrigger<ClearEntireCostmap> clear_local_;
   sml_ros2::ServiceTrigger<ClearEntireCostmap> clear_global_;

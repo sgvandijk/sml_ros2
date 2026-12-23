@@ -56,7 +56,6 @@ public:
     levels_{declare_parameter("low_level", 0.2), declare_parameter("full_level", 0.95)},
     charger_pose_{charger_pose()},
     charger_timeout_{declare_parameter("charger_timeout", 5.0)},
-    machine_{*this, *this, route_, levels_},
     server_{
       machine_, *this, "patrol",
       sml_ros2::ActionServerEvents<FollowWaypoints>{}
@@ -168,7 +167,7 @@ private:
   PoseStamped charger_pose_;
   std::chrono::duration<double> charger_timeout_;
   std::vector<PoseStamped> waypoints_;
-  sml_ros2::Machine<Patrol, Ports, Route, Levels> machine_;
+  sml_ros2::Machine<Patrol, Ports, Route, Levels> machine_{*this, *this, route_, levels_};
   sml_ros2::ActionServer<FollowWaypoints> server_;
   sml_ros2::ActionTrigger<NavigateToPose> navigate_;
   sml_ros2::ServiceTrigger<SetBool> charger_;

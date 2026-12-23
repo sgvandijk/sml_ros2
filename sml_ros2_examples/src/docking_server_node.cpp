@@ -47,7 +47,6 @@ public:
   : Node{"docking_server"},
     approach_publisher_{
       create_publisher<Bool>("dock_approach/enable", rclcpp::QoS{1}.transient_local())},
-    machine_{*this, *this},
     server_{
       machine_, *this, "dock_robot",
       sml_ros2::ActionServerEvents<DockRobot>{}
@@ -99,7 +98,7 @@ private:
 
   rclcpp::Publisher<Bool>::SharedPtr approach_publisher_;
   rclcpp::Time docking_since_;
-  sml_ros2::Machine<docking::Dock, docking::Ports> machine_;
+  sml_ros2::Machine<docking::Dock, docking::Ports> machine_{*this, *this};
   sml_ros2::ActionServer<DockRobot> server_;
 };
 }  // namespace
