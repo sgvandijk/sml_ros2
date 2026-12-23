@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <chrono>
 #include <memory>
 
 #include "rclcpp/rclcpp.hpp"
@@ -25,7 +24,6 @@
 
 namespace
 {
-using namespace std::chrono_literals;
 using sensor_msgs::msg::Range;
 using std_msgs::msg::Float64;
 
@@ -49,9 +47,8 @@ public:
       machine_, *this, "range", rclcpp::SensorDataQoS(),
       [this](Range const & msg) { return speed_limiter::classify(msg.range, context_); });
 
-    // Set up state machine introspection interfaces
-    sml_ros2::publish_status(machine_, *this, "~/state", 1s);
-    sml_ros2::serve_description(machine_, *this);
+    // Let tools see the active states and the diagram
+    sml_ros2::enable_inspection(machine_, *this);
 
     machine_.start();
   }

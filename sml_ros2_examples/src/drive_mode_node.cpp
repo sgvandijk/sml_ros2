@@ -25,7 +25,6 @@
 
 namespace
 {
-using namespace std::chrono_literals;
 using std_msgs::msg::Bool;
 using std_srvs::srv::Trigger;
 
@@ -44,8 +43,7 @@ public:
     bind_request("~/pause", drive_mode::Pause{});
     bind_request("~/resume", drive_mode::Resume{});
     bind_request("~/disengage", drive_mode::Disengage{});
-    sml_ros2::publish_status(machine_, *this, "~/state", 1s);
-    sml_ros2::serve_description(machine_, *this);
+    sml_ros2::enable_inspection(machine_, *this);
     machine_.start();
   }
 

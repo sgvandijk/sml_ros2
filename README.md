@@ -503,17 +503,24 @@ work. Timers follow the node's clock, so also simulated time.
 
 ### Introspection
 
-- `publish_status(machine, node, "~/state", 1s)` publishes a
-  `sml_ros2_interfaces/msg/StateMachineStatus` whenever the state
-  changes, and once per period. It holds one path of state names per
-  region, outermost first, and the last handled event.
-- `serve_description(machine, node)` offers `~/describe`, which
-  returns the transition table as PlantUML. Lambdas show as `action`
-  and `guard`; named function objects show their names. Combinations
-  show as written, such as
+Call `enable_inspection(machine, node)` to let tools look into the
+running machine:
+
+- The topic `~/state` holds a
+  `sml_ros2_interfaces/msg/StateMachineStatus`, published whenever the
+  active states change. It holds one path of state names per region,
+  outermost first, and the last handled event. The topic is latched, so
+  late joiners get the current states too.
+- The service `~/describe` returns the transition table as
+  PlantUML. Lambdas show as `action` and `guard`; named function
+  objects show their names. Combinations show as written, such as
   `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
-- Transitions are logged at `INFO` through the node's logger; events,
-  guards and actions at `DEBUG`.
+
+Use `publish_status` or `serve_description` for only one of the two, or
+to choose its name.
+
+Transitions are logged at `INFO` through the node's logger; events,
+guards and actions at `DEBUG`.
 
 ### Testing
 

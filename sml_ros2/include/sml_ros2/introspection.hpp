@@ -15,11 +15,11 @@
 #ifndef SML_ROS2__INTROSPECTION_HPP_
 #define SML_ROS2__INTROSPECTION_HPP_
 
-#include <chrono>
 #include <memory>
 #include <string>
 #include <utility>
 
+#include "rclcpp/create_publisher.hpp"
 #include "rclcpp/qos.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
@@ -31,15 +31,32 @@
 
 namespace sml_ros2
 {
-// Publishes the active states whenever they change, and every period so that
-// late joiners see them too
 template <class Machine, class Node>
-void publish_status(
-  Machine & machine, Node & node, std::string const & topic, std::chrono::duration<double> period)
+void publish_status(Machine & machine, Node & node, std::string const & topic = "~/state");
+template <class Machine, class Node>
+void serve_description(Machine & machine, Node & node, std::string const & name = "~/describe");
+
+// Makes the machine visible from outside: its active states on `~/state`, and
+// its diagram through the service `~/describe`
+template <class Machine, class Node>
+void enable_inspection(Machine & machine, Node & node)
+{
+  publish_status(machine, node);
+  serve_description(machine, node);
+}
+
+// Publishes the active states whenever they change. The topic is latched, so
+// late joiners see the current states too.
+template <class Machine, class Node>
+void publish_status(Machine & machine, Node & node, std::string const & topic)
 {
   using Status = sml_ros2_interfaces::msg::StateMachineStatus;
-  auto const publisher = node.template create_publisher<Status>(topic, rclcpp::QoS{10});
-  auto const publish = [publisher, clock = node.get_clock()](Machine & machine) {
+  // Not the node's own create_publisher(): a lifecycle node's publishers are
+  // silent while it is inactive
+  auto const publisher =
+    rclcpp::create_publisher<Status>(node, topic, rclcpp::QoS{1}.transient_local());
+  // Runs inside the machine, so the machine is there
+  auto const publish = [&machine, publisher, clock = node.get_clock()] {
     auto status = Status{};
     status.header.stamp = clock->now();
     status.machine = machine.name();
@@ -50,18 +67,17 @@ void publish_status(
     status.last_event = machine.last_event();
     publisher->publish(status);
   };
-  // Runs inside process_event, so the machine is there
-  machine.on_states_changed([&machine, publish] { publish(machine); });
+  machine.on_states_changed(publish);
   detail::MachineAccess::own(machine, publisher);
-  detail::MachineAccess::own(
-    machine, node.create_timer(
-               period, [ref = detail::MachineAccess::ref(machine), publish] { ref.use(publish); },
-               machine.callback_group()));
+  auto const started = !machine.active_states().empty();
+  if (started) {
+    publish();
+  }
 }
 
 // Serves the transition table as PlantUML
 template <class Machine, class Node>
-void serve_description(Machine & machine, Node & node, std::string const & name = "~/describe")
+void serve_description(Machine & machine, Node & node, std::string const & name)
 {
   using Describe = sml_ros2_interfaces::srv::DescribeStateMachine;
   detail::MachineAccess::own(

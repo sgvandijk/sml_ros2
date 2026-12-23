@@ -65,8 +65,7 @@ public:
       std::chrono::duration<double>{declare_parameter("docking_timeout", 30.0)});
     machine_.on_enter<docking::Docking>([this] { docking_since_ = now(); });
     machine_.while_in<docking::Docking>(500ms, [this] { publish_progress(); });
-    sml_ros2::publish_status(machine_, *this, "~/state", 1s);
-    sml_ros2::serve_description(machine_, *this);
+    sml_ros2::enable_inspection(machine_, *this);
     machine_.start();
   }
 

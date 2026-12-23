@@ -47,7 +47,7 @@ TEST_F(IntrospectionTest, PublishesTheActiveStatesWhenTheyChange)
   auto statuses = std::vector<Status>{};
   auto const subscription = node_->create_subscription<Status>(
     "~/state", 10, [&statuses](Status const & status) { statuses.push_back(status); });
-  sml_ros2::publish_status(machine_, *node_, "~/state", 1h);
+  sml_ros2::enable_inspection(machine_, *node_);
   machine_.start();
   spin_until([&statuses] { return !statuses.empty(); });
 
@@ -61,21 +61,25 @@ TEST_F(IntrospectionTest, PublishesTheActiveStatesWhenTheyChange)
   EXPECT_EQ(statuses[1].last_event, "Go");
 }
 
-TEST_F(IntrospectionTest, RepublishesTheStatusEveryPeriod)
+TEST_F(IntrospectionTest, ShowsTheCurrentStatesToLateJoiners)
 {
-  auto count = 0;
-  auto const subscription =
-    node_->create_subscription<Status>("~/state", 10, [&count](Status const &) { ++count; });
-  sml_ros2::publish_status(machine_, *node_, "~/state", 10ms);
+  machine_.start();
+  sml_ros2::enable_inspection(machine_, *node_);
+  auto statuses = std::vector<Status>{};
 
-  spin_until([&count] { return count >= 3; });
+  auto const subscription = node_->create_subscription<Status>(
+    "~/state", rclcpp::QoS{1}.transient_local(),
+    [&statuses](Status const & status) { statuses.push_back(status); });
+  spin_until([&statuses] { return !statuses.empty(); });
 
-  EXPECT_GE(count, 3);
+  ASSERT_EQ(statuses.size(), 1U);
+  ASSERT_EQ(statuses[0].active_states.size(), 1U);
+  EXPECT_EQ(statuses[0].active_states[0].states, (std::vector<std::string>{"Idle"}));
 }
 
 TEST_F(IntrospectionTest, DescribeServiceReturnsThePlantUml)
 {
-  sml_ros2::serve_description(machine_, *node_);
+  sml_ros2::enable_inspection(machine_, *node_);
   auto const client = node_->create_client<Describe>("~/describe");
   ASSERT_TRUE(client->wait_for_service(5s));
 

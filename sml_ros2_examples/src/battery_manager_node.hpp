@@ -62,8 +62,7 @@ public:
     sml_ros2::bind_subscription<BatteryState>(
       machine_, *this, "battery_state", rclcpp::SensorDataQoS(),
       [this](BatteryState const & msg) { return classify(msg.percentage, context_); });
-    sml_ros2::publish_status(machine_, *this, "~/state", std::chrono::seconds{1});
-    sml_ros2::serve_description(machine_, *this);
+    sml_ros2::enable_inspection(machine_, *this);
     machine_.start();
   }
 

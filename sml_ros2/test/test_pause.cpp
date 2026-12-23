@@ -16,6 +16,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 
 #include "boost/sml.hpp"
 #include "example_interfaces/action/fibonacci.hpp"
@@ -24,8 +25,10 @@
 #include "sml_ros2/action_trigger.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/fake_servers.hpp"
+#include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2/service_trigger.hpp"
+#include "sml_ros2_interfaces/msg/state_machine_status.hpp"
 #include "std_srvs/srv/trigger.hpp"
 
 // What pausing a lifecycle node's machine does to the calls it has made
@@ -180,5 +183,24 @@ TEST_F(PauseTest, ResetDropsOutcomesFromDuringThePause)
   EXPECT_TRUE(asks_again);
   EXPECT_TRUE(machine_.is<Counting>());
   EXPECT_EQ(answerer_.requests().size(), 2U);
+}
+
+TEST_F(PauseTest, ShowsThatTheMachineWasResetWhileTheNodeIsInactive)
+{
+  using Status = sml_ros2_interfaces::msg::StateMachineStatus;
+  sml_ros2::enable_inspection(machine_, *caller_);
+  auto last = std::optional<Status>{};
+  auto const subscription = node_->create_subscription<Status>(
+    "caller/state", rclcpp::QoS{1}.transient_local(),
+    [&last](Status const & status) { last = status; });
+  machine_.start();
+  spin_until([&last] { return last && !last->active_states.empty(); });
+  auto const shown = last.has_value();
+
+  machine_.reset();
+  spin_until([&last] { return last && last->active_states.empty(); });
+
+  ASSERT_TRUE(shown);
+  EXPECT_TRUE(last->active_states.empty());
 }
 }  // namespace

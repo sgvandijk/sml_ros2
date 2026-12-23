@@ -91,8 +91,7 @@ public:
     machine_.timeout<Charging, ChargingTimedOut>(
       std::chrono::duration<double>{declare_parameter("charging_timeout", 3600.0)});
     machine_.while_in<OnPatrol>(std::chrono::seconds{1}, [this] { publish_progress(); });
-    sml_ros2::publish_status(machine_, *this, "~/state", std::chrono::seconds{1});
-    sml_ros2::serve_description(machine_, *this);
+    sml_ros2::enable_inspection(machine_, *this);
     machine_.start();
   }
 

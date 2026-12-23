@@ -56,8 +56,7 @@ public:
   {
     machine_.timeout<Failed, Retry>(
       std::chrono::duration<double>{declare_parameter("retry_delay", 2.0)});
-    sml_ros2::publish_status(machine_, *this, "~/state", std::chrono::seconds{1});
-    sml_ros2::serve_description(machine_, *this);
+    sml_ros2::enable_inspection(machine_, *this);
     machine_.start();
   }
 
