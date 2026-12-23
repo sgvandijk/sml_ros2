@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+    container: ros:${{ matrix.distro }}-ros-base
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [jazzy, lyrical, rolling]
+        include:
+          # Jazzy's clang-format 18 formats the code differently, so
+          # formatting is checked with clang-format 21 only
+          - distro: jazzy
+            skip-tests: clang_format
+          # Nav2 is not released for Rolling, and the examples use its messages
+          - distro: rolling
+            skip-packages: sml_ros2_examples
+            skip-keys: nav2_msgs
+    defaults:
+      run:
+        shell: bash
+        working-directory: ws
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ws/src/sml_ros2
+      - name: Install dependencies
+        # Upgrade first: the image's ROS packages can lag behind the ones
+        # rosdep installs, which breaks the linters
+        run: |
+          apt-get update
+          apt-get upgrade -y
+          rosdep update --rosdistro ${{ matrix.distro }}
+          rosdep install --from-paths src --ignore-src -y --skip-keys "${{ matrix.skip-keys }}"
+      - name: Build
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          colcon build --event-handlers console_cohesion+ --packages-skip ${{ matrix.skip-packages }}
+      - name: Test
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          colcon test --event-handlers console_cohesion+ --packages-skip ${{ matrix.skip-packages }} \
+            --ctest-args -E "^(${{ matrix.skip-tests }})$"
+          colcon test-result --verbose
