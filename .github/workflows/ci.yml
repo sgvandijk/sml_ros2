@@ -21,8 +21,7 @@ jobs:
             skip-tests: clang_format
           # Nav2 is not released for Rolling, and the examples use its messages
           - distro: rolling
-            skip-packages: sml_ros2_examples
-            skip-keys: nav2_msgs
+            nav2-from-source: true
     defaults:
       run:
         shell: bash
@@ -31,6 +30,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: ws/src/sml_ros2
+      - name: Check out nav2_msgs
+        if: matrix.nav2-from-source
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse \
+            https://github.com/ros-navigation/navigation2.git src/navigation2
+          git -C src/navigation2 sparse-checkout set nav2_common nav2_msgs
       - name: Install dependencies
         # Upgrade first: the image's ROS packages can lag behind the ones
         # rosdep installs, which breaks the linters
@@ -38,14 +43,14 @@ jobs:
           apt-get update
           apt-get upgrade -y
           rosdep update --rosdistro ${{ matrix.distro }}
-          rosdep install --from-paths src --ignore-src -y --skip-keys "${{ matrix.skip-keys }}"
+          rosdep install --from-paths src --ignore-src -y
       - name: Build
         run: |
           source /opt/ros/${{ matrix.distro }}/setup.bash
-          colcon build --event-handlers console_cohesion+ --packages-skip ${{ matrix.skip-packages }}
+          colcon build --event-handlers console_cohesion+
       - name: Test
         run: |
           source /opt/ros/${{ matrix.distro }}/setup.bash
-          colcon test --event-handlers console_cohesion+ --packages-skip ${{ matrix.skip-packages }} \
+          colcon test --event-handlers console_cohesion+ --packages-skip nav2_common nav2_msgs \
             --ctest-args -E "^(${{ matrix.skip-tests }})$"
           colcon test-result --verbose

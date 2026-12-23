@@ -1,5 +1,7 @@
 # sml_ros2
 
+[![CI](https://github.com/sgvandijk/sml_ros2/actions/workflows/ci.yml/badge.svg)](https://github.com/sgvandijk/sml_ros2/actions/workflows/ci.yml)
+
 Lightweight C++ state machines for ROS 2: define your node's states
 and transitions in a few readable lines, and sml_ros2 connects them to
 topics, services and actions.
@@ -31,9 +33,8 @@ The repository holds four packages:
 | `sml_ros2_examples` | Collection of example nodes; see [its README](sml_ros2_examples/README.md) |
 | `boost_sml_vendor` | Boost.SML 1.2.0 |
 
-It supports ROS 2 Jazzy, Lyrical and Rolling, and C++17. On Rolling,
-only the library is tested: the examples need Nav2, which is not
-released for Rolling.
+It supports ROS 2 Jazzy, Lyrical and Rolling, and C++17. The examples
+use Nav2's messages; on Rolling, build `nav2_msgs` from source.
 
 The core `sml_ros2` package is header-only so does not need to be
 built separately. To build the examples:
