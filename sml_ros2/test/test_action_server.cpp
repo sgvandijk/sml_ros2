@@ -174,6 +174,18 @@ TEST_F(ActionServerTest, RejectsACancelRequestWhoseEventCausesNoTransition)
   EXPECT_TRUE(server_.has_goal());
 }
 
+TEST_F(ActionServerTest, ResettingTheMachineAbortsTheGoalAndFreesTheServer)
+{
+  auto const first = send_goal(3);
+
+  machine_.reset();
+  spin_until([&first] { return first->code.has_value(); });
+  auto const second = send_goal(5);
+
+  EXPECT_EQ(first->code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(second->accepted, true);
+}
+
 TEST_F(ActionServerTest, PublishesFeedbackForTheActiveGoal)
 {
   auto const outcome = send_goal(3);

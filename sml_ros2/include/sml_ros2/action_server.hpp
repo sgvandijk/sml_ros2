@@ -125,6 +125,12 @@ public:
         }
       },
       rcl_action_server_get_default_options(), machine.callback_group());
+    // The machine no longer knows the goal, so nothing else would end it
+    detail::MachineAccess::on_reset(machine, [weak = std::weak_ptr{core}] {
+      if (auto const self = weak.lock()) {
+        self->end(Result{}, &Core::GoalHandle::abort);
+      }
+    });
     detail::MachineAccess::own(machine, core);
     core_ = core;
   }

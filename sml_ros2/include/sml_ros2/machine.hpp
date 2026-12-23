@@ -23,6 +23,7 @@
 #include <mutex>
 #include <optional>
 #include <queue>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -110,6 +111,20 @@ struct MachineAccess
     machine.own(std::move(entity));
   }
 
+  // Runs fn now, or once a machine that is not running is started
+  template <class Machine>
+  static void when_running(Machine & machine, std::function<void()> fn)
+  {
+    machine.when_running(std::move(fn));
+  }
+
+  // Calls fn whenever the machine is reset
+  template <class Machine>
+  static void on_reset(Machine & machine, std::function<void()> fn)
+  {
+    machine.on_reset(std::move(fn));
+  }
+
   template <class Machine>
   static MachineRef<Machine> ref(Machine & machine)
   {
@@ -146,9 +161,10 @@ public:
 
   ~Machine() { close(); }
 
-  // The first call enters the initial states. Every call runs the enter hooks
-  // of the active states and starts processing events. Register hooks before
-  // calling this.
+  // Enters the initial states, or after pause() carries on in the states that
+  // were active. Runs the enter hooks of the active states, then handles the
+  // call outcomes that came in during the pause. Register hooks before calling
+  // this.
   void start()
   {
     auto const lock = std::lock_guard{lifeline_->mutex};
@@ -156,14 +172,50 @@ public:
       return;
     }
     if (!sm_) {
+      auto const in_transition = detail::ScopedFlag{in_transition_};
       std::apply([this](Deps &... deps) { sm_.emplace(sml_logger_, deps...); }, deps_);
     }
     started_ = true;
     update_hooks();
+    for (auto & fn : std::exchange(held_, {})) {
+      when_running(std::move(fn));
+    }
+  }
+
+  // Stops the machine and forgets its states, so that the next start() begins
+  // at the initial states. Calls and goals it still waits for are cancelled,
+  // and a goal it is serving is aborted. Runs no exit actions or hooks, and
+  // leaves the dependencies as they are.
+  //
+  // Throws std::logic_error when called from a table action, as the
+  // transition is still under way.
+  void reset()
+  {
+    auto const lock = std::lock_guard{lifeline_->mutex};
+    if (in_transition_) {
+      throw std::logic_error{"A state machine cannot be reset from one of its own actions"};
+    }
+    if (lifeline_->closed) {
+      return;
+    }
+    pause();
+    for (auto const & fn : on_reset_) {
+      fn();
+    }
+    held_.clear();
+    last_event_.clear();
+    if (sm_) {
+      sm_.reset();
+      notify_states_changed();
+    }
   }
 
   // Stops processing events and stops state timers, without running exit
   // hooks. start() runs the enter hooks again and restarts the timers.
+  //
+  // Inputs are dropped while paused. Outcomes of service calls and action
+  // goals are held until start() instead, as the machine may be in a state
+  // that waits for one.
   void pause()
   {
     auto const lock = std::lock_guard{lifeline_->mutex};
@@ -200,7 +252,10 @@ public:
       RCLCPP_DEBUG(logger_, "Dropped %s: machine not started", detail::type_name<Event>().c_str());
       return false;
     }
-    auto const handled = sm_->process_event(event);
+    auto const handled = [this, &event] {
+      auto const in_transition = detail::ScopedFlag{in_transition_};
+      return sm_->process_event(event);
+    }();
     if (handled) {
       last_event_ = detail::type_name<Event>();
     } else {
@@ -236,7 +291,7 @@ public:
   }
 
   // Calls fn after the hooks whenever the set of active states changes,
-  // including on start()
+  // including on start() and reset()
   void on_states_changed(std::function<void()> fn) { on_states_changed_.push_back(std::move(fn)); }
 
   // Calls fn every period while State is active, first after one period.
@@ -308,8 +363,9 @@ private:
     std::vector<std::function<rclcpp::TimerBase::SharedPtr()>> timers;
   };
 
-  // Runs hooks for the difference between the states they last saw and the
-  // active states: exits innermost first, then enters outermost first
+  // Runs hooks until they have seen every active state, and no others. Hooks
+  // may process events themselves; the update under way then picks up the
+  // states that result.
   void update_hooks()
   {
     if (updating_hooks_) {
@@ -392,6 +448,17 @@ private:
 
   void own(std::shared_ptr<void> entity) { entities_.push_back(std::move(entity)); }
 
+  void when_running(std::function<void()> fn)
+  {
+    if (started_) {
+      fn();
+    } else {
+      held_.push_back(std::move(fn));
+    }
+  }
+
+  void on_reset(std::function<void()> fn) { on_reset_.push_back(std::move(fn)); }
+
   static std::vector<std::type_index> ids(std::vector<detail::ActiveState> const & states)
   {
     auto result = std::vector<std::type_index>{};
@@ -422,10 +489,15 @@ private:
 
   std::shared_ptr<detail::Lifeline> lifeline_ = std::make_shared<detail::Lifeline>();
   bool started_ = false;
+  bool in_transition_ = false;
   bool updating_hooks_ = false;
   std::unordered_map<std::type_index, Hooks> hooks_;
+  // States whose enter hooks have run, and whose exit hooks have not
   std::vector<std::type_index> hooked_states_;
   std::vector<std::function<void()>> on_states_changed_;
+  std::vector<std::function<void()>> on_reset_;
+  // Call outcomes waiting for start()
+  std::vector<std::function<void()>> held_;
   std::string last_event_;
 
   // Declared last so the timers and entities are destroyed first, before

@@ -47,8 +47,18 @@ public:
 
   void own(std::shared_ptr<void> entity) { entities.push_back(std::move(entity)); }
 
+  void when_running(std::function<void()> fn) { fn(); }
+  void on_reset(std::function<void()> fn) { reset_callbacks.push_back(std::move(fn)); }
+  void reset()
+  {
+    for (auto const & fn : reset_callbacks) {
+      fn();
+    }
+  }
+
   std::vector<std::any> events;
   std::vector<std::shared_ptr<void>> entities;
+  std::vector<std::function<void()>> reset_callbacks;
   bool accepts = true;
   // Runs for every event, as a table action would
   std::function<void(std::any const &)> react;

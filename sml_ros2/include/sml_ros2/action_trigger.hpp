@@ -135,6 +135,14 @@ public:
         ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, f); });
       };
     }
+    core->when_running = [ref](std::function<void()> fn) {
+      ref.use([&fn](Machine & m) { detail::MachineAccess::when_running(m, std::move(fn)); });
+    };
+    detail::MachineAccess::on_reset(machine, [weak = std::weak_ptr{core}] {
+      if (auto const self = weak.lock()) {
+        self->cancel();
+      }
+    });
     detail::MachineAccess::own(machine, core);
     core_ = core;
   }
@@ -153,8 +161,7 @@ public:
   void cancel()
   {
     if (auto const core = core_.lock()) {
-      auto const lock = std::lock_guard{core->mutex};
-      core->abandon_current();
+      core->cancel();
     }
   }
 
@@ -232,6 +239,12 @@ private:
       });
     }
 
+    void cancel()
+    {
+      auto const lock = std::lock_guard{mutex};
+      abandon_current();
+    }
+
     void accept(std::uint64_t id, typename GoalHandle::SharedPtr handle)
     {
       {
@@ -247,49 +260,47 @@ private:
           goal_handle = std::move(handle);
           return;
         }
-        end_current();
       }
-      on_failure({ActionFailureReason::Rejected, {}});
+      fail(id, {ActionFailureReason::Rejected, {}});
     }
 
     void forward_feedback(std::uint64_t id, Feedback const & feedback)
     {
-      if (if_current(id, [] {})) {
+      if (is_current(id)) {
         on_feedback(feedback);
       }
     }
 
     void finish(std::uint64_t id, typename GoalHandle::WrappedResult const & result)
     {
-      if (!if_current(id, [this] { end_current(); })) {
-        return;
-      }
       switch (result.code) {
         case rclcpp_action::ResultCode::SUCCEEDED:
-          on_succeeded(*result.result);
+          conclude(
+            id, [this] { end_current(); },
+            [this, result = result.result] { on_succeeded(*result); });
           return;
         case rclcpp_action::ResultCode::CANCELED:
-          on_failure({ActionFailureReason::Canceled, *result.result});
+          fail(id, {ActionFailureReason::Canceled, *result.result});
           return;
         case rclcpp_action::ResultCode::ABORTED:
         case rclcpp_action::ResultCode::UNKNOWN:
           break;
       }
-      on_failure({ActionFailureReason::Aborted, *result.result});
+      fail(id, {ActionFailureReason::Aborted, *result.result});
     }
 
-    void fail(std::uint64_t id, ActionFailed<Action> const & failure)
+    void fail(std::uint64_t id, ActionFailed<Action> failure)
     {
-      if (if_current(id, [this] { end_current(); })) {
-        on_failure(failure);
-      }
+      conclude(
+        id, [this] { end_current(); },
+        [this, failure = std::move(failure)] { on_failure(failure); });
     }
 
     void time_out(std::uint64_t id)
     {
-      if (if_current(id, [this] { abandon_current(); })) {
-        on_failure({ActionFailureReason::TimedOut, {}});
-      }
+      conclude(
+        id, [this] { abandon_current(); },
+        [this] { on_failure({ActionFailureReason::TimedOut, {}}); });
     }
 
     // Two misses in a row, so that a brief gap in discovery does not fail a
@@ -308,25 +319,44 @@ private:
         if (++missed_checks < 2) {
           return;
         }
-        end_current();
-        // The client holds on to the lost goal's result request, and through
-        // it the goal, until the client is destroyed
-        client = make_client();
       }
-      on_failure({ActionFailureReason::Unavailable, {}});
+      conclude(
+        id,
+        [this] {
+          end_current();
+          // The client holds on to the lost goal's result request, and through
+          // it the goal, until the client is destroyed
+          client = make_client();
+        },
+        [this] { on_failure({ActionFailureReason::Unavailable, {}}); });
     }
 
-    // Runs `then` and returns true if `id` is the current goal, so the
-    // callbacks of earlier goals do nothing
-    template <class Then>
-    bool if_current(std::uint64_t id, Then then)
+    // Runs `end` and sends the outcome of goal `id`, if it is still the
+    // current goal. A paused machine gets the outcome once it runs again,
+    // unless a new goal or cancel() has made it irrelevant by then.
+    template <class End>
+    void conclude(std::uint64_t id, End end, std::function<void()> send_outcome)
+    {
+      auto ended = std::uint64_t{};
+      {
+        auto const lock = std::lock_guard{mutex};
+        if (id != generation) {
+          return;
+        }
+        end();
+        ended = generation;
+      }
+      when_running([weak = this->weak_from_this(), ended, send = std::move(send_outcome)] {
+        if (auto const self = weak.lock(); self && self->is_current(ended)) {
+          send();
+        }
+      });
+    }
+
+    bool is_current(std::uint64_t id)
     {
       auto const lock = std::lock_guard{mutex};
-      if (id != generation) {
-        return false;
-      }
-      then();
-      return true;
+      return id == generation;
     }
 
     // Cancels the current goal on the server and makes every outstanding
@@ -367,6 +397,7 @@ private:
     std::function<void(Result const &)> on_succeeded;
     std::function<void(ActionFailed<Action> const &)> on_failure;
     std::function<void(Feedback const &)> on_feedback;
+    std::function<void(std::function<void()>)> when_running;
 
     std::mutex mutex;
     std::uint64_t generation = 0;

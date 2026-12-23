@@ -66,6 +66,11 @@ if(BUILD_TESTING)
   ament_add_gtest(test_action_server test/test_action_server.cpp)
   target_link_libraries(test_action_server sml_ros2 ${example_interfaces_TARGETS})
 
+  find_package(rclcpp_lifecycle REQUIRED)
+  ament_add_gtest(test_pause test/test_pause.cpp)
+  target_link_libraries(test_pause
+    sml_ros2 rclcpp_lifecycle::rclcpp_lifecycle ${example_interfaces_TARGETS} ${std_srvs_TARGETS})
+
   ament_add_gtest(test_testing test/test_testing.cpp)
   target_link_libraries(test_testing sml_ros2)
 

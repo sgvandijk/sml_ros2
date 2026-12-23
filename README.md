@@ -330,15 +330,27 @@ declared, as above, or in the node constructor's initializer list.
 Use its methods to execute the machine:
 - Call `start()` to enter the initial state the first time. Entry
   actions can use triggers and publishers created after the
-  machine. Calling `pause()` drops events until the next `start()`,
-  which for instance can be used in a lifecycle node's
-  `on_deactivate`.
+  machine.
+- Call `reset()` to stop the machine and forget its state; the next
+  `start()` begins at the initial state again. It cancels the service
+  calls and action goals the machine still waits for, and aborts a
+  goal it is serving. Your own dependencies, such as `Context`, keep
+  their values.
+- Call `pause()` to stop the machine but keep its state; the next
+  `start()` carries on from there. Inputs are dropped while
+  paused. Outcomes of service calls and action goals are held until
+  `start()`, so that a state waiting for one does not get stuck.
 - Call `process_event(event)` to pass in an event. It returns
   whether a transition handled it.
 - Use `is<State>()`, `active_states()`, `last_event()` and
   `plantuml()` to inspect the machine.
 - Call `machine_.close()` as the first statement in your node's
   destructor, to ensure that no action runs on a half-destroyed node.
+
+To stop and start the machine with a lifecycle node, call `start()`
+in `on_activate` and `reset()` in `on_deactivate`. Prefer `reset()`
+over `pause()`: the machine then always starts the same way, instead
+of from a state that may no longer match the world around it.
 
 You can add additional dependencies to the machine's
 constructor. Boost.SML injects those in the right places based on

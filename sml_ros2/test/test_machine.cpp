@@ -18,6 +18,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -76,6 +77,55 @@ TEST_F(MachineTest, RestartingAfterPauseDoesNotReenterTheInitialState)
 
   EXPECT_TRUE(machine_.is<Driving>());
   EXPECT_EQ(context_.idle_entries, 1);
+}
+
+TEST_F(MachineTest, StartingAfterResetBeginsAtTheInitialState)
+{
+  machine_.start();
+  machine_.process_event(Go{});
+
+  machine_.reset();
+  auto const active_after_reset = machine_.active_states();
+  machine_.start();
+
+  EXPECT_TRUE(active_after_reset.empty());
+  EXPECT_TRUE(machine_.is<Idle>());
+  EXPECT_EQ(context_.idle_entries, 2);
+}
+
+TEST_F(MachineTest, CanBeRestartedFromAHook)
+{
+  machine_.on_enter<Moving>([this] {
+    machine_.reset();
+    machine_.start();
+  });
+  machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });
+  machine_.start();
+
+  machine_.process_event(Go{});
+
+  EXPECT_TRUE(machine_.is<Idle>());
+  EXPECT_TRUE(log_.empty());
+}
+
+TEST_F(MachineTest, RefusesToBeResetFromAnAction)
+{
+  struct ResettingFsm
+  {
+    auto operator()() const
+    {
+      auto const run = [](std::function<void()> & action) { action(); };
+      return boost::sml::make_transition_table(
+        *boost::sml::state<Idle> + boost::sml::event<Ping> / run);
+    }
+  };
+  using Resetting = sml_ros2::Machine<ResettingFsm, std::function<void()>>;
+  auto machine = std::unique_ptr<Resetting>{};
+  auto action = std::function<void()>{[&machine] { machine->reset(); }};
+  machine = std::make_unique<Resetting>(*node_, action);
+  machine->start();
+
+  EXPECT_THROW(machine->process_event(Ping{}), std::logic_error);
 }
 
 TEST_F(MachineTest, ReturnsWhetherATransitionHandledTheEvent)

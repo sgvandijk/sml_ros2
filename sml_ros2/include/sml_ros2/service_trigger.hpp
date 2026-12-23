@@ -104,6 +104,14 @@ public:
       ref.use(
         [&](Machine & m) { detail::map_and_dispatch(m, map, ServiceFailed<Service>{reason}); });
     };
+    core->when_running = [ref](std::function<void()> fn) {
+      ref.use([&fn](Machine & m) { detail::MachineAccess::when_running(m, std::move(fn)); });
+    };
+    detail::MachineAccess::on_reset(machine, [weak = std::weak_ptr{core}] {
+      if (auto const self = weak.lock()) {
+        self->cancel();
+      }
+    });
     detail::MachineAccess::own(machine, core);
     core_ = core;
   }
@@ -122,8 +130,7 @@ public:
   void cancel()
   {
     if (auto const core = core_.lock()) {
-      auto const lock = std::lock_guard{core->mutex};
-      core->forget_current();
+      core->cancel();
     }
   }
 
@@ -165,7 +172,7 @@ private:
                             [weak = this->weak_from_this(),
                              id](typename rclcpp::Client<Service>::SharedFuture future) {
                               if (auto const self = weak.lock()) {
-                                self->respond(id, *future.get());
+                                self->respond(id, future.get());
                               }
                             })
                           .request_id;
@@ -178,31 +185,47 @@ private:
       }
     }
 
-    void respond(std::uint64_t id, Response const & response)
+    void cancel()
     {
-      if (if_current(id, [this] { forget_current(); })) {
-        on_response(response);
-      }
+      auto const lock = std::lock_guard{mutex};
+      forget_current();
+    }
+
+    void respond(std::uint64_t id, std::shared_ptr<Response const> response)
+    {
+      conclude(id, [this, response = std::move(response)] { on_response(*response); });
     }
 
     void fail(std::uint64_t id, ServiceFailureReason reason)
     {
-      if (if_current(id, [this] { forget_current(); })) {
-        on_failure(reason);
-      }
+      conclude(id, [this, reason] { on_failure(reason); });
     }
 
-    // Runs `then` and returns true if `id` is the call in flight, so the
-    // callbacks of earlier calls do nothing
-    template <class Then>
-    bool if_current(std::uint64_t id, Then then)
+    // Ends call `id` and sends its outcome, if it is still the call in flight.
+    // A paused machine gets the outcome once it runs again, unless a new call
+    // or cancel() has made it irrelevant by then.
+    void conclude(std::uint64_t id, std::function<void()> send_outcome)
+    {
+      auto ended = std::uint64_t{};
+      {
+        auto const lock = std::lock_guard{mutex};
+        if (id != generation) {
+          return;
+        }
+        forget_current();
+        ended = generation;
+      }
+      when_running([weak = this->weak_from_this(), ended, send = std::move(send_outcome)] {
+        if (auto const self = weak.lock(); self && self->is_current(ended)) {
+          send();
+        }
+      });
+    }
+
+    bool is_current(std::uint64_t id)
     {
       auto const lock = std::lock_guard{mutex};
-      if (id != generation) {
-        return false;
-      }
-      then();
-      return true;
+      return id == generation;
     }
 
     // Makes every outstanding callback of the current call stale
@@ -222,6 +245,7 @@ private:
     typename rclcpp::Client<Service>::SharedPtr client;
     std::function<void(Response const &)> on_response;
     std::function<void(ServiceFailureReason)> on_failure;
+    std::function<void(std::function<void()>)> when_running;
 
     std::mutex mutex;
     std::uint64_t generation = 0;
