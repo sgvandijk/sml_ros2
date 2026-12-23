@@ -31,7 +31,9 @@ The repository holds four packages:
 | `sml_ros2_examples` | Collection of example nodes; see [its README](sml_ros2_examples/README.md) |
 | `boost_sml_vendor` | Boost.SML 1.2.0 |
 
-It currently targets ROS 2 Jazzy and C++17.
+It supports ROS 2 Jazzy, Lyrical and Rolling, and C++17. On Rolling,
+only the library is tested: the examples need Nav2, which is not
+released for Rolling.
 
 The core `sml_ros2` package is header-only so does not need to be
 built separately. To build the examples:
