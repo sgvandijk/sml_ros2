@@ -136,6 +136,33 @@ TEST_F(MachineTest, RunsExitHooksInnermostFirstThenEnterHooksOutermostFirst)
             "exit Idle", "enter Moving", "enter Driving", "exit Driving", "exit Moving"}));
 }
 
+TEST_F(MachineTest, RunsNoHooksOrTimersOfAStateThatAnEarlierHookLeft)
+{
+  auto calls = 0;
+  machine_.on_enter<Moving>([this] { machine_.process_event(Stop{}); });
+  machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });
+  machine_.while_in<Driving>(10ms, [&calls] { ++calls; });
+  machine_.start();
+
+  machine_.process_event(Go{});
+  spin_for(50ms);
+
+  EXPECT_TRUE(machine_.is<Idle>());
+  EXPECT_TRUE(log_.empty());
+  EXPECT_EQ(calls, 0);
+}
+
+TEST_F(MachineTest, RunsEveryEnterHookOfAStateBeforeItsExitHooks)
+{
+  machine_.on_enter<Idle>([this] { machine_.process_event(Go{}); });
+  machine_.on_enter<Idle>([this] { log_.push_back("enter Idle"); });
+  machine_.on_exit<Idle>([this] { log_.push_back("exit Idle"); });
+
+  machine_.start();
+
+  EXPECT_EQ(log_, (std::vector<std::string>{"enter Idle", "exit Idle"}));
+}
+
 TEST_F(MachineTest, SelfTransitionRunsNoHooks)
 {
   machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });

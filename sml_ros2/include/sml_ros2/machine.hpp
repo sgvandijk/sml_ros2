@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -84,8 +85,23 @@ private:
   M * machine_;
 };
 
-// Lets the library's input functions hand entities to a machine, and reach it
-// from their callbacks, without making that part of its public interface
+// Sets a flag for the length of a scope
+class ScopedFlag
+{
+public:
+  explicit ScopedFlag(bool & flag) : flag_{flag}, before_{std::exchange(flag, true)} {}
+  ~ScopedFlag() { flag_ = before_; }
+
+  ScopedFlag(ScopedFlag const &) = delete;
+  ScopedFlag & operator=(ScopedFlag const &) = delete;
+
+private:
+  bool & flag_;
+  bool before_;
+};
+
+// What the library's inputs and triggers need from a machine, without making
+// it part of its public interface
 struct MachineAccess
 {
   template <class Machine>
@@ -296,22 +312,49 @@ private:
   // active states: exits innermost first, then enters outermost first
   void update_hooks()
   {
+    if (updating_hooks_) {
+      return;
+    }
+    auto const updating = detail::ScopedFlag{updating_hooks_};
+    while (update_next_state()) {
+      while (update_next_state()) {
+      }
+      notify_states_changed();
+    }
+  }
+
+  // Runs the hooks of one state that was left or entered, and returns whether
+  // there was one. Exits go first, innermost first, then enters, outermost
+  // first.
+  bool update_next_state()
+  {
+    if (!started_) {
+      return false;
+    }
     auto const now = ids(active());
-    auto const before = std::exchange(hooked_states_, now);
-    for (auto it = before.rbegin(); it != before.rend(); ++it) {
-      if (!contains(now, *it)) {
-        leave(*it);
-      }
+    auto const left = std::find_if(
+      hooked_states_.rbegin(), hooked_states_.rend(),
+      [&now](std::type_index id) { return !contains(now, id); });
+    if (left != hooked_states_.rend()) {
+      auto const state = *left;
+      hooked_states_.erase(std::next(left).base());
+      leave(state);
+      return true;
     }
-    for (auto const & id : now) {
-      if (!contains(before, id)) {
-        enter(id);
-      }
+    auto const entered = std::find_if(
+      now.begin(), now.end(), [this](std::type_index id) { return !contains(hooked_states_, id); });
+    if (entered != now.end()) {
+      hooked_states_.push_back(*entered);
+      enter(*entered);
+      return true;
     }
-    if (now != before) {
-      for (auto const & fn : on_states_changed_) {
-        fn();
-      }
+    return false;
+  }
+
+  void notify_states_changed()
+  {
+    for (auto const & fn : on_states_changed_) {
+      fn();
     }
   }
 
@@ -379,6 +422,7 @@ private:
 
   std::shared_ptr<detail::Lifeline> lifeline_ = std::make_shared<detail::Lifeline>();
   bool started_ = false;
+  bool updating_hooks_ = false;
   std::unordered_map<std::type_index, Hooks> hooks_;
   std::vector<std::type_index> hooked_states_;
   std::vector<std::function<void()>> on_states_changed_;
