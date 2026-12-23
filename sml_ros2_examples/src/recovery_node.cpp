@@ -20,7 +20,6 @@
 #include "nav2_msgs/srv/clear_entire_costmap.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sml_ros2/action_trigger.hpp"
-#include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
@@ -29,17 +28,13 @@
 
 namespace recovery
 {
-// A costmap that could not be cleared is logged, and navigation tries again
-// regardless
-auto clear_events(rclcpp::Logger const & logger)
+// Navigation tries again even if a costmap could not be cleared
+auto clear_events()
 {
   using ClearEntireCostmap = nav2_msgs::srv::ClearEntireCostmap;
   return sml_ros2::ServiceEvents<ClearEntireCostmap>{}
     .on_response(CostmapCleared{})
-    .on_failed([logger](sml_ros2::ServiceFailed<ClearEntireCostmap> const & failure) {
-      RCLCPP_WARN(logger, "Clearing the costmap %s", sml_ros2::to_string(failure.reason));
-      return CostmapCleared{};
-    });
+    .on_failed(CostmapCleared{});
 }
 
 // Takes goals on `~/goal`, sends them to Nav2's `navigate_to_pose` action,
@@ -59,14 +54,9 @@ public:
       machine_, *this, "navigate_to_pose",
       sml_ros2::ActionEvents<NavigateToPose>{}
         .on_succeeded(NavigationSucceeded{})
-        .on_failed([this](sml_ros2::ActionFailed<NavigateToPose> const & failure) {
-          RCLCPP_WARN(get_logger(), "Navigation %s", sml_ros2::to_string(failure.reason));
-          return NavigationFailed{};
-        })},
-    clear_local_{
-      machine_, *this, "local_costmap/clear_entirely_local_costmap", clear_events(get_logger())},
-    clear_global_{
-      machine_, *this, "global_costmap/clear_entirely_global_costmap", clear_events(get_logger())}
+        .on_failed(NavigationFailed{})},
+    clear_local_{machine_, *this, "local_costmap/clear_entirely_local_costmap", clear_events()},
+    clear_global_{machine_, *this, "global_costmap/clear_entirely_global_costmap", clear_events()}
   {
     sml_ros2::bind_subscription<PoseStamped>(
       machine_, *this, "~/goal", 10, [this](PoseStamped const & goal) {

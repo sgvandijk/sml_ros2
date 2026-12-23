@@ -18,9 +18,11 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include "captured_warnings.hpp"
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "ros_fixture.hpp"
@@ -188,6 +190,17 @@ TEST_F(ServiceTriggerTest, CancelDropsTheResponseWithoutAnEvent)
   spin_for(100ms);
 
   EXPECT_TRUE(machine_.events.empty());
+}
+
+TEST_F(ServiceTriggerTest, LogsFailures)
+{
+  auto trigger = sml_ros2::ServiceTrigger<SetBool>{machine_, *node_, "power"};
+  auto const warnings = test_support::CapturedWarnings{};
+
+  trigger.call(request(true));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  EXPECT_EQ(warnings.get(), (std::vector<std::string>{"Service power unavailable"}));
 }
 
 TEST_F(ServiceTriggerTest, DoesNothingOnceTheMachineIsGone)

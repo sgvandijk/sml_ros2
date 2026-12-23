@@ -447,8 +447,10 @@ ActionTrigger<DockRobot> dock_{
   machine_, *this, "dock_robot",
   ActionEvents<DockRobot>{}
     .on_succeeded(DockingSucceeded{})
-    .on_failed([this](ActionFailed<DockRobot> const & failure) {
-      RCLCPP_WARN(get_logger(), "Docking %s", to_string(failure.reason));
+    .on_failed([](ActionFailed<DockRobot> const & failure) -> std::variant<DockTaken, DockingFailed> {
+      if (failure.reason == ActionFailureReason::Rejected) {
+        return DockTaken{};
+      }
       return DockingFailed{};
     })};
 
@@ -466,6 +468,8 @@ void dock() override { dock_.send(goal, 60s); }
   goals. Feedback is ignored unless `on_feedback` maps it.
 - As with inputs, pass an event, or a mapper that returns one. Without
   either, the generic events above are sent as they are.
+- Every failure is also logged as a warning, such as `Action
+  dock_robot timed out`, so your mappers don't have to.
 - A new call or goal replaces the previous one, whose late results are
   dropped. A replaced goal, and one past its deadline, is canceled on
   the server. `cancel()` stops the current one without an event.

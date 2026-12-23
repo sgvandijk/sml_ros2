@@ -79,7 +79,8 @@ struct ServiceEvents
 
 // A service client whose every outcome becomes an event. Port
 // implementations call it from table actions; the machine learns how the
-// call went from the event that follows.
+// call went from the event that follows. Failures are also logged as
+// warnings.
 //
 // Only the call in flight produces an event: a new call or cancel() makes the
 // response of an earlier call irrelevant, and it is dropped.
@@ -103,9 +104,12 @@ public:
     core->on_response = [ref, map = std::move(events.map_response)](Response const & r) {
       ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, r); });
     };
-    core->on_failure = [ref, map = std::move(events.map_failure)](ServiceFailureReason reason) {
-      ref.use(
-        [&](Machine & m) { detail::map_and_dispatch(m, map, ServiceFailed<Service>{reason}); });
+    core->on_failure = [ref, map = std::move(events.map_failure), logger = node.get_logger(),
+                        name](ServiceFailureReason reason) {
+      ref.use([&](Machine & m) {
+        RCLCPP_WARN(logger, "Service %s %s", name.c_str(), to_string(reason));
+        detail::map_and_dispatch(m, map, ServiceFailed<Service>{reason});
+      });
     };
     core->when_running = [ref](std::function<void()> fn) {
       ref.use([&fn](Machine & m) { detail::MachineAccess::when_running(m, std::move(fn)); });

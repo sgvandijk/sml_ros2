@@ -22,7 +22,6 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "sml_ros2/action_trigger.hpp"
-#include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
@@ -50,10 +49,7 @@ public:
       machine_, *this, "dock_robot",
       sml_ros2::ActionEvents<DockRobot>{}
         .on_succeeded(DockingSucceeded{})
-        .on_failed([this](sml_ros2::ActionFailed<DockRobot> const & failure) {
-          RCLCPP_WARN(get_logger(), "Docking %s", sml_ros2::to_string(failure.reason));
-          return DockingFailed{};
-        })
+        .on_failed(DockingFailed{})
         .on_feedback([this](DockRobot::Feedback const & feedback) {
           RCLCPP_INFO(
             get_logger(), "Docking for %.1f s", rclcpp::Duration{feedback.docking_time}.seconds());

@@ -19,7 +19,6 @@
 #include <variant>
 
 #include "rclcpp/rclcpp.hpp"
-#include "sml_ros2/events.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2/service_trigger.hpp"
@@ -49,10 +48,7 @@ public:
             RCLCPP_WARN(get_logger(), "Motor driver refused: %s", response.message.c_str());
             return EnableFailed{};
           })
-        .on_failed([this](sml_ros2::ServiceFailed<SetBool> const & failure) {
-          RCLCPP_WARN(get_logger(), "Motor driver %s", sml_ros2::to_string(failure.reason));
-          return EnableFailed{};
-        })}
+        .on_failed(EnableFailed{})}
   {
     machine_.timeout<Failed, Retry>(
       std::chrono::duration<double>{declare_parameter("retry_delay", 2.0)});

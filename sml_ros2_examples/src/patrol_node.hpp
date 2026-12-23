@@ -30,7 +30,6 @@
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "sml_ros2/action_server.hpp"
 #include "sml_ros2/action_trigger.hpp"
-#include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
@@ -66,10 +65,7 @@ public:
       machine_, *this, "navigate_to_pose",
       sml_ros2::ActionEvents<NavigateToPose>{}
         .on_succeeded(NavigationSucceeded{})
-        .on_failed([this](sml_ros2::ActionFailed<NavigateToPose> const & failure) {
-          RCLCPP_WARN(get_logger(), "Navigation %s", sml_ros2::to_string(failure.reason));
-          return NavigationFailed{};
-        })},
+        .on_failed(NavigationFailed{})},
     charger_{
       machine_, *this, "charger/enable",
       sml_ros2::ServiceEvents<SetBool>{}
@@ -80,10 +76,7 @@ public:
           RCLCPP_WARN(get_logger(), "The charger refused: %s", response.message.c_str());
           return ChargerFailed{};
         })
-        .on_failed([this](sml_ros2::ServiceFailed<SetBool> const & failure) {
-          RCLCPP_WARN(get_logger(), "Enabling the charger %s", sml_ros2::to_string(failure.reason));
-          return ChargerFailed{};
-        })}
+        .on_failed(ChargerFailed{})}
   {
     sml_ros2::bind_subscription<BatteryState>(
       machine_, *this, "battery_state", rclcpp::SensorDataQoS(),

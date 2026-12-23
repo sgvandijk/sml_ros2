@@ -18,8 +18,10 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
+#include "captured_warnings.hpp"
 #include "example_interfaces/action/fibonacci.hpp"
 #include "fake_machine.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -102,6 +104,17 @@ TEST_F(ActionTriggerTest, ReportsAMissingServerFromTheExecutorNotDuringSend)
   auto const & event =
     std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(machine_.events.front());
   EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Unavailable);
+}
+
+TEST_F(ActionTriggerTest, LogsFailures)
+{
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  auto const warnings = test_support::CapturedWarnings{};
+
+  trigger.send(goal(3));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  EXPECT_EQ(warnings.get(), (std::vector<std::string>{"Action fibonacci unavailable"}));
 }
 
 TEST_F(ActionTriggerTest, ReportsARejectedGoal)

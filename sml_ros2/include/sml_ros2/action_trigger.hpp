@@ -25,6 +25,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "rclcpp/logging.hpp"
 #include "rclcpp/timer.hpp"
 #include "rclcpp_action/client.hpp"
 #include "rclcpp_action/create_client.hpp"
@@ -99,7 +100,8 @@ struct ActionEvents
 
 // An action client whose every outcome becomes an event. Port
 // implementations call it from table actions; the machine learns how the
-// goal went from the events that follow.
+// goal went from the events that follow. Failures are also logged as
+// warnings.
 //
 // Only the current goal produces events: a new goal or cancel() cancels the
 // earlier goal on the server and drops whatever it still sends.
@@ -134,9 +136,12 @@ public:
     core->on_succeeded = [ref, map = std::move(events.map_success)](Result const & r) {
       ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, r); });
     };
-    core->on_failure = [ref,
-                        map = std::move(events.map_failure)](ActionFailed<Action> const & failure) {
-      ref.use([&](Machine & m) { detail::map_and_dispatch(m, map, failure); });
+    core->on_failure = [ref, map = std::move(events.map_failure), logger = node.get_logger(),
+                        name](ActionFailed<Action> const & failure) {
+      ref.use([&](Machine & m) {
+        RCLCPP_WARN(logger, "Action %s %s", name.c_str(), to_string(failure.reason));
+        detail::map_and_dispatch(m, map, failure);
+      });
     };
     if constexpr (!std::is_same_v<decltype(events.map_feedback), detail::IgnoreFeedback>) {
       core->on_feedback = [ref, map = std::move(events.map_feedback)](Feedback const & f) {
