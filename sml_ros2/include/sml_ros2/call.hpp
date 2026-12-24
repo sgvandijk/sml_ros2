@@ -46,7 +46,8 @@ struct Call
 //
 //   state<Idle> + event<Go> [call<&Battery::is_ok>] / call<&Ports::drive, Gear::First>
 //
-// Diagrams and logs show it as `is_ok` and `drive(First)`.
+// Diagrams and logs show it as `Battery::is_ok` and `drive(First)`: methods of
+// a class named Ports go without its name.
 template <auto Method, auto... Args>
 inline constexpr auto call = Call<Method, Args...>{};
 
@@ -75,6 +76,10 @@ struct TypeName<Call<Method, Args...>>
     auto name = value_name<Method>();
     auto const is_decoration = [](char c) { return c == '&' || c == '(' || c == ')' || c == ' '; };
     name.erase(std::remove_if(name.begin(), name.end(), is_decoration), name.end());
+    auto const & object = type_name<typename Call<Method, Args...>::Object>();
+    if (object != "Ports") {
+      name = object + "::" + name;
+    }
 
     auto args = std::string{};
     ((args += (args.empty() ? "" : ", ") + value_name<Args>()), ...);

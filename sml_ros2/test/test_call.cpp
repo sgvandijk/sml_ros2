@@ -117,14 +117,14 @@ TEST_F(CallTest, ChangesTheMachinesOwnDependencyNotACopy)
   EXPECT_FALSE(battery_.ok);
 }
 
-TEST(CallName, ShowsTheMethodAndItsArgumentsInDiagrams)
+TEST(CallName, ShowsArgumentsAndTheClassOfAnythingButPortsInDiagrams)
 {
   EXPECT_EQ(
     sml_ros2::to_plantuml(sml_ros2::diagram<Fsm>()),
     "@startuml\n"
     "[*] --> Idle\n"
-    "Idle : Go [!is_ok] / honk\n"
-    "Idle --> Driving : Go [is_ok] / (honk, drive(First))\n"
+    "Idle : Go [!Battery::is_ok] / honk\n"
+    "Idle --> Driving : Go [Battery::is_ok] / (honk, drive(First))\n"
     "@enduml\n");
 }
 }  // namespace

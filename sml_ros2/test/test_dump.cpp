@@ -334,7 +334,7 @@ TEST(Mermaid, ReplacesCharactersThatItCannotShow)
     mermaid,
     "stateDiagram-v2\n"
     "[*] --> Idle\n"
-    "Idle --> Driving : Received\u2039Pose\u203A [is_ok]\n");
+    "Idle --> Driving : Received\u2039Pose\u203A [Battery.is_ok]\n");
 }
 
 TEST(Diagram, ListsStatesByPathAndNumbersTheRegionsOfEveryTable)

@@ -665,7 +665,9 @@ state<Navigating> + event<Failed> [call<&Retries::left>]
 
 It works for the methods of every dependency, as an action and as a
 guard. Arguments follow the method, and must be known at compile
-time. Diagrams and logs show them too: `clear_costmap(Local)`.
+time. Diagrams and logs show them too: `clear_costmap(Local)`. Methods
+of a class that is not named `Ports` show the class as well, such as
+`Retries::left`.
 
 Write a lambda or struct for an action or guard that does more, or
 that uses the event's data.
