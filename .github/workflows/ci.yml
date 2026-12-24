@@ -54,3 +54,22 @@ jobs:
           colcon test --event-handlers console_cohesion+ --packages-skip nav2_common nav2_msgs \
             --ctest-args -E "^(${{ matrix.skip-tests }})$"
           colcon test-result --verbose
+
+  panel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sml_ros2_panel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sml_ros2_panel
+          path: sml_ros2_panel/*.foxe

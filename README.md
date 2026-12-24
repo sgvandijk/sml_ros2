@@ -37,8 +37,9 @@ The [quick start](#quick-start) turns it into a complete node.
 - **A thin interface triggers your node's behaviour**: transitions
   call your callbacks to publish, call services and actions, or do
   anything else.
-- **Look inside a running machine** through a topic with its active
-  states, a generated diagram, and transition logging.
+- **Look inside a running machine** with a [panel for Lichtblick and
+  Foxglove](sml_ros2_panel/README.md), a generated diagram, and
+  transition logging.
 - **Easy to test**: check the transition table without ROS, and your
   node against fake services and actions.
 
@@ -228,6 +229,7 @@ Something else may fit better if you:
 | `sml_ros2` | The main library, header-only |
 | `sml_ros2_interfaces` | Status message and description service interface |
 | `sml_ros2_examples` | Collection of example nodes |
+| `sml_ros2_panel` | Panel for Lichtblick and Foxglove; not a ROS package |
 | `boost_sml_vendor` | Boost.SML 1.2.0 |
 
 ## Boost.SML primer
@@ -703,7 +705,12 @@ work. Timers follow the node's clock, so also simulated time.
 ### Introspection
 
 Call `enable_inspection(machine, node)` to let tools look into the
-running machine:
+running machine, such as the [panel for Lichtblick and
+Foxglove](sml_ros2_panel/README.md):
+
+![The panel following a delivery robot](doc/panel.png)
+
+It offers:
 
 - The topic `~/state` holds a
   `sml_ros2_interfaces/msg/StateMachineStatus`, published whenever the

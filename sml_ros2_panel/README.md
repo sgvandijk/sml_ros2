@@ -1,0 +1,54 @@
+# sml_ros2_panel
+
+A panel for [Lichtblick](https://github.com/lichtblick-suite/lichtblick)
+and [Foxglove](https://foxglove.dev) that shows sml_ros2 state machines,
+live or from a recording.
+
+![The panel following a delivery robot](../doc/panel.png)
+
+- **Focus** shows the active states, how each was entered and how long
+  ago, and where it can go next. A narrow panel lists the neighbouring
+  states in the rows instead of drawing them.
+- **Whole machine** shows every state. **Follow** zooms in and moves
+  along with the machine.
+
+Green states are active. Orange shows how they were entered. In the
+whole machine, transitions that several states share are named in blue
+instead of drawn as lines, which keeps the drawing readable.
+
+## Install
+
+Build the panel with Node.js 24:
+
+```sh
+cd sml_ros2_panel
+npm ci
+npm run package
+```
+
+Drag the resulting `.foxe` file into Lichtblick or the Foxglove desktop
+app, and add the **State Machine** panel to your layout. Every CI run
+also has the file, as the artifact `sml_ros2_panel`.
+
+The panel is tested in Lichtblick 1.32. It only uses functions that
+Foxglove offers too, but has not been tried there yet.
+
+## Use
+
+Call `sml_ros2::enable_inspection(machine_, *this)` in your node. The
+panel finds the machine by itself. With several machines, choose one at
+the top left.
+
+- **Live:** run `ros2 launch foxglove_bridge foxglove_bridge_launch.xml`
+  and connect to `ws://localhost:8765`.
+- **From a recording:** record the topics `~/state` and `~/diagram` of
+  your node. Both are latched, so a recording that starts late still has
+  the diagram and the current states.
+
+## Develop
+
+`npm test` runs the tests, `npm run check` checks types and formatting,
+and `npm run format` fixes the formatting.
+
+The panel includes [ELK](https://github.com/kieler/elkjs) for the layout
+of the whole machine, under the Eclipse Public License 2.0.
