@@ -28,9 +28,10 @@ For the desktop app, with Node.js 24 installed:
 Restart the app, and add the **State Machine** panel to your layout. Run
 the script again to update.
 
-For Lichtblick in the browser, or without Node.js, use the `.foxe` file.
-Every CI run has it as the artifact `sml_ros2_panel`, and `npm ci && npm
-run package` builds it. Drag it into the app.
+For Lichtblick in the browser, or without Node.js, download the `.foxe`
+file from the [releases](https://github.com/sgvandijk/sml_ros2/releases)
+and drag it into the app. Every CI run also has it, as the artifact
+`sml_ros2_panel`.
 
 The panel is tested in Lichtblick 1.32. It only uses functions that
 Foxglove offers too, but has not been tried there yet.

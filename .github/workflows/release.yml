@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  panel:
+    name: Release with the panel
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sml_ros2_panel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check that every package has the version of the tag
+        run: |
+          for package in ../*/package.xml; do
+            grep -H "<version>" "$package"
+            grep -qF "<version>$GITHUB_REF_NAME</version>" "$package"
+          done
+          test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - name: Create the release
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.foxe
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -2,8 +2,8 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>boost_sml_vendor</name>
-  <version>1.2.0</version>
-  <description>Vendored single-header Boost.SML (boost-ext/sml), unmodified</description>
+  <version>0.1.0</version>
+  <description>Vendored single-header Boost.SML 1.2.0 (boost-ext/sml), unmodified</description>
   <maintainer email="sgvandijk@protonmail.com">Sander van Dijk</maintainer>
   <license>BSL-1.0</license>
 

@@ -1,0 +1,14 @@
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Changelog for package sml_ros2
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+0.1.0 (2026-12-24)
+------------------
+* Run Boost.SML state machines in nodes and lifecycle nodes, with pausing and resetting
+* Turn subscriptions, services, timers and offered actions into events
+* Call services and actions from the transition table, with every outcome as an event
+* Call the methods of ports and other dependencies straight from the table
+* Run code while in a state, when entering or leaving it, or after a timeout
+* Publish the active states and the diagram, and log transitions
+* Add helpers to test transition tables and nodes
+* Contributors: Sander van Dijk
