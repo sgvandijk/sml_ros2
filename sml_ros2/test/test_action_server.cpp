@@ -195,4 +195,24 @@ TEST_F(ActionServerTest, PublishesFeedbackForTheActiveGoal)
 
   EXPECT_EQ(outcome->feedback_lengths, (std::vector<std::size_t>{2}));
 }
+
+// As when a node is stopped with Ctrl+C
+TEST(ActionServerShutdown, CanBeDestroyedWithAnActiveGoal)
+{
+  rclcpp::init(0, nullptr);
+  auto const node = std::make_shared<rclcpp::Node>("test_node");
+  auto machine = test_fakes::FakeMachine{
+    node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)};
+  auto const server = sml_ros2::ActionServer<Fibonacci>{machine, *node, "fibonacci"};
+  auto const client = rclcpp_action::create_client<Fibonacci>(node, "fibonacci");
+  ASSERT_TRUE(client->wait_for_action_server(5s));
+  auto const goal = client->async_send_goal(Fibonacci::Goal{});
+  ASSERT_EQ(rclcpp::spin_until_future_complete(node, goal, 5s), rclcpp::FutureReturnCode::SUCCESS);
+  ASSERT_TRUE(server.has_goal());
+
+  rclcpp::shutdown();
+  machine.entities.clear();
+
+  EXPECT_FALSE(server.has_goal());
+}
 }  // namespace

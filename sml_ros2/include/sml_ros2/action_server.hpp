@@ -277,7 +277,6 @@ private:
 
     detail::Timers timers;
     rclcpp::Logger logger;
-    typename rclcpp_action::Server<Action>::SharedPtr server;
     std::function<bool(Goal const &)> on_goal;
     std::function<bool()> on_cancel;
 
@@ -286,6 +285,10 @@ private:
     State state = State::Idle;
     std::shared_ptr<GoalHandle> goal_handle;
     rclcpp::TimerBase::SharedPtr end_timer;
+    // Last, so it is gone before the goal handle: one that is destroyed with
+    // its goal still active reports that to the server, which throws once ROS
+    // has shut down
+    typename rclcpp_action::Server<Action>::SharedPtr server;
   };
 
   void end(Result result, void (Core::GoalHandle::*outcome)(std::shared_ptr<Result>))
