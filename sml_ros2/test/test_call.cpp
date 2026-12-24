@@ -19,7 +19,6 @@
 
 #include "boost/sml.hpp"
 #include "sml_ros2/call.hpp"
-#include "sml_ros2/detail/sml_types.hpp"
 #include "sml_ros2/dump.hpp"
 
 namespace
@@ -121,11 +120,11 @@ TEST_F(CallTest, ChangesTheMachinesOwnDependencyNotACopy)
 TEST(CallName, ShowsTheMethodAndItsArgumentsInDiagrams)
 {
   EXPECT_EQ(
-    sml_ros2::plantuml<Fsm>(),
+    sml_ros2::to_plantuml(sml_ros2::diagram<Fsm>()),
     "@startuml\n"
     "[*] --> Idle\n"
-    "Idle --> Driving : Go [is_ok] / (honk, drive(First))\n"
     "Idle : Go [!is_ok] / honk\n"
+    "Idle --> Driving : Go [is_ok] / (honk, drive(First))\n"
     "@enduml\n");
 }
 }  // namespace

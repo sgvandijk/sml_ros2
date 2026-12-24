@@ -518,7 +518,7 @@ Use its methods to execute the machine:
 - Call `process_event(event)` to pass in an event. It returns
   whether a transition handled it.
 - Use `is<State>()`, `active_states()`, `last_event()` and
-  `plantuml()` to inspect the machine.
+  `diagram()` to inspect the machine.
 - Call `machine_.close()` as the first statement in your node's
   destructor, to ensure that no action runs on a half-destroyed node.
 

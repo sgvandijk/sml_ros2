@@ -1,3 +1,7 @@
+uint8 PLANTUML=0
+uint8 MERMAID=1
+
+uint8 format
 ---
-# The transition table as a PlantUML state diagram
-string plantuml
+# The transition table as a state diagram; empty if the format is unknown
+string diagram

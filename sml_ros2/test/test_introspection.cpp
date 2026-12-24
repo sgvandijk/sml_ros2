@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -22,8 +23,10 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "ros_fixture.hpp"
+#include "sml_ros2/dump.hpp"
 #include "sml_ros2/introspection.hpp"
 #include "sml_ros2/machine.hpp"
+#include "sml_ros2_interfaces/msg/state_machine_diagram.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
 #include "sml_ros2_interfaces/srv/describe_state_machine.hpp"
 #include "test_fsm.hpp"
@@ -77,15 +80,42 @@ TEST_F(IntrospectionTest, ShowsTheCurrentStatesToLateJoiners)
   EXPECT_EQ(statuses[0].active_states[0].states, (std::vector<std::string>{"Idle"}));
 }
 
-TEST_F(IntrospectionTest, DescribeServiceReturnsThePlantUml)
+TEST_F(IntrospectionTest, ShowsTheDiagramToLateJoiners)
+{
+  using Diagram = sml_ros2_interfaces::msg::StateMachineDiagram;
+  sml_ros2::enable_inspection(machine_, *node_);
+  auto diagram = Diagram{};
+
+  auto const subscription = node_->create_subscription<Diagram>(
+    "~/diagram", rclcpp::QoS{1}.transient_local(),
+    [&diagram](Diagram const & message) { diagram = message; });
+  spin_until([&diagram] { return !diagram.machine.empty(); });
+
+  EXPECT_EQ(diagram.machine, "Fsm");
+  ASSERT_EQ(diagram.states.size(), 3U);
+  EXPECT_EQ(diagram.states[0].path, "Idle");
+  EXPECT_TRUE(diagram.states[0].initial);
+  EXPECT_EQ(diagram.states[2].path, "Moving/Driving");
+  ASSERT_FALSE(diagram.transitions.empty());
+  EXPECT_EQ(diagram.transitions[0].source, "Idle");
+  EXPECT_EQ(diagram.transitions[0].target, "Moving");
+  EXPECT_EQ(diagram.transitions[0].event, "Go");
+}
+
+TEST_F(IntrospectionTest, DescribeServiceReturnsTheRequestedFormat)
 {
   sml_ros2::enable_inspection(machine_, *node_);
   auto const client = node_->create_client<Describe>("~/describe");
   ASSERT_TRUE(client->wait_for_service(5s));
+  auto const describe = [&](std::uint8_t format) {
+    auto future = client->async_send_request(
+      std::make_shared<Describe::Request>(Describe::Request{}.set__format(format)));
+    executor_.spin_until_future_complete(future, 5s);
+    return future.get()->diagram;
+  };
 
-  auto future = client->async_send_request(std::make_shared<Describe::Request>());
-  executor_.spin_until_future_complete(future, 5s);
-
-  EXPECT_EQ(future.get()->plantuml, machine_.plantuml());
+  EXPECT_EQ(describe(Describe::Request::PLANTUML), sml_ros2::to_plantuml(machine_.diagram()));
+  EXPECT_EQ(describe(Describe::Request::MERMAID), sml_ros2::to_mermaid(machine_.diagram()));
+  EXPECT_EQ(describe(99), "");
 }
 }  // namespace

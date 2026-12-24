@@ -15,13 +15,19 @@
 #ifndef SML_ROS2__INTROSPECTION_HPP_
 #define SML_ROS2__INTROSPECTION_HPP_
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
 
 #include "rclcpp/create_publisher.hpp"
+#include "rclcpp/logging.hpp"
 #include "rclcpp/qos.hpp"
+#include "sml_ros2/dump.hpp"
 #include "sml_ros2/machine.hpp"
+#include "sml_ros2_interfaces/msg/diagram_state.hpp"
+#include "sml_ros2_interfaces/msg/diagram_transition.hpp"
+#include "sml_ros2_interfaces/msg/state_machine_diagram.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
 #include "sml_ros2_interfaces/msg/state_path.hpp"
 #include "sml_ros2_interfaces/srv/describe_state_machine.hpp"
@@ -34,14 +40,17 @@ namespace sml_ros2
 template <class Machine, class Node>
 void publish_status(Machine & machine, Node & node, std::string const & topic = "~/state");
 template <class Machine, class Node>
+void publish_diagram(Machine & machine, Node & node, std::string const & topic = "~/diagram");
+template <class Machine, class Node>
 void serve_description(Machine & machine, Node & node, std::string const & name = "~/describe");
 
 // Makes the machine visible from outside: its active states on `~/state`, and
-// its diagram through the service `~/describe`
+// its diagram on `~/diagram` and through the service `~/describe`
 template <class Machine, class Node>
 void enable_inspection(Machine & machine, Node & node)
 {
   publish_status(machine, node);
+  publish_diagram(machine, node);
   serve_description(machine, node);
 }
 
@@ -75,7 +84,40 @@ void publish_status(Machine & machine, Node & node, std::string const & topic)
   }
 }
 
-// Serves the transition table as PlantUML
+// Publishes the transition table as data, once. The topic is latched, so
+// recordings hold the diagram next to the states.
+template <class Machine, class Node>
+void publish_diagram(Machine & machine, Node & node, std::string const & topic)
+{
+  using Message = sml_ros2_interfaces::msg::StateMachineDiagram;
+  auto const diagram = machine.diagram();
+  auto message = Message{};
+  message.machine = diagram.machine;
+  for (auto const & state : diagram.states) {
+    message.states.push_back(
+      sml_ros2_interfaces::msg::DiagramState{}
+        .set__path(state.path)
+        .set__region(static_cast<std::uint32_t>(state.region))
+        .set__initial(state.initial)
+        .set__history(state.history));
+  }
+  for (auto const & transition : diagram.transitions) {
+    message.transitions.push_back(
+      sml_ros2_interfaces::msg::DiagramTransition{}
+        .set__source(transition.source)
+        .set__target(transition.target)
+        .set__event(transition.event)
+        .set__guard(transition.guard)
+        .set__action(transition.action));
+  }
+  // See publish_status
+  auto const publisher =
+    rclcpp::create_publisher<Message>(node, topic, rclcpp::QoS{1}.transient_local());
+  detail::MachineAccess::own(machine, publisher);
+  publisher->publish(message);
+}
+
+// Serves the transition table as PlantUML or Mermaid
 template <class Machine, class Node>
 void serve_description(Machine & machine, Node & node, std::string const & name)
 {
@@ -83,9 +125,20 @@ void serve_description(Machine & machine, Node & node, std::string const & name)
   detail::MachineAccess::own(
     machine, node.template create_service<Describe>(
                name,
-               [uml = machine.plantuml()](
-                 std::shared_ptr<Describe::Request> const,
-                 std::shared_ptr<Describe::Response> response) { response->plantuml = uml; },
+               [diagram = machine.diagram(), logger = node.get_logger()](
+                 std::shared_ptr<Describe::Request> const request,
+                 std::shared_ptr<Describe::Response> response) {
+                 switch (request->format) {
+                   case Describe::Request::PLANTUML:
+                     response->diagram = to_plantuml(diagram);
+                     return;
+                   case Describe::Request::MERMAID:
+                     response->diagram = to_mermaid(diagram);
+                     return;
+                   default:
+                     RCLCPP_WARN(logger, "Unknown diagram format %d", request->format);
+                 }
+               },
                rclcpp::ServicesQoS(), machine.callback_group()));
 }
 }  // namespace sml_ros2

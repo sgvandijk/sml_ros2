@@ -16,9 +16,10 @@
 #define SML_ROS2__DUMP_HPP_
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <functional>
-#include <map>
+#include <iterator>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -30,200 +31,180 @@
 
 namespace sml_ros2
 {
-namespace detail
+// A transition table as data. States are written as paths, such as
+// "Operating/Navigating" for a state nested in a composite state.
+struct Diagram
 {
-class PlantUmlWriter;
-}  // namespace detail
+  struct State
+  {
+    std::string path;
+    // Counts the parallel regions of the table the state is in
+    std::size_t region;
+    bool initial;
+    // Entering the composite state resumes the state that was last active
+    bool history;
+  };
 
-// PlantUML state diagram of a transition table, with composite states drawn
-// nested and parallel regions separated by `--`. Guards and actions show
-// their type name, or just `guard` and `action` for lambdas, whose type names
-// carry no meaning. Combinations show as written: `[a && !b]`, `/ (c, d)`.
+  struct Transition
+  {
+    std::string source;
+    // Empty for an internal transition, `terminated` for one to SML's X
+    std::string target;
+    // "entry" and "exit" for those actions; empty for an anonymous transition
+    std::string event;
+    // Empty if there is none. Guards and actions show their type name, or just
+    // `guard` and `action` for lambdas, whose type names carry no meaning.
+    // Combinations show as written: `a && !b`, `(c, d)`.
+    std::string guard;
+    std::string action;
+  };
+
+  static constexpr auto terminated = "[*]";
+
+  // Name of the outermost transition table
+  std::string machine;
+  std::vector<State> states;
+  std::vector<Transition> transitions;
+};
+
 template <class Fsm>
-std::string plantuml();
+Diagram diagram();
+
+// The diagram as text, with composite states drawn nested and parallel regions
+// separated by `--`
+std::string to_plantuml(Diagram const & diagram);
+// Mermaid has no notation for history, so a history state shows as an initial
+// state. It cannot show `::` and `<>` in labels, which become `.` and angle
+// quotes.
+std::string to_mermaid(Diagram const & diagram);
 
 namespace detail
 {
-class PlantUmlWriter
+inline std::string parent_of(std::string const & path)
+{
+  auto const end = path.rfind('/');
+  return end == std::string::npos ? "" : path.substr(0, end);
+}
+
+inline std::string name_of(std::string const & path) { return path.substr(path.rfind('/') + 1); }
+
+class DiagramBuilder
 {
 public:
-  // Parallel regions are drawn inside a state named after the table, as
-  // PlantUML separates regions only inside a state
   template <class Fsm>
-  void write_machine()
+  Diagram build()
   {
-    auto const regions = regions_of(rows<Fsm>());
-    if (regions.size() > 1) {
-      add(0, "state " + type_name<Fsm>() + " {");
-      write_regions(regions, 1);
-      add(0, "}");
-    } else {
-      write_regions(regions, 0);
-    }
-  }
-
-  std::string str() const
-  {
-    auto out = std::string{"@startuml\n"};
-    for (auto const & line : lines_) {
-      out += line + "\n";
-    }
-    return out + "@enduml\n";
+    diagram_.machine = type_name<Fsm>();
+    add_table<Fsm>("");
+    return std::move(diagram_);
   }
 
 private:
-  struct Row
-  {
-    std::string src;
-    std::string dst;  // empty for an internal transition
-    std::string label;
-    bool initial;
-    bool history;
-    std::function<void(int depth)> write_composites;
-  };
-  using Region = std::vector<Row>;
-
   template <class Fsm>
-  std::vector<Row> rows()
+  void add_table(std::string const & parent)
   {
-    return rows(typename boost::sml::sm<Fsm>::transitions{});
+    auto const first_state = diagram_.states.size();
+    auto const first_transition = diagram_.transitions.size();
+    add_rows(typename boost::sml::sm<Fsm>::transitions{}, parent);
+    number_regions(first_state, first_transition);
+    for (auto const & add_composite : std::exchange(composites_, {})) {
+      add_composite();
+    }
   }
 
   template <template <class...> class List, class... Rows>
-  std::vector<Row> rows(List<Rows...> const &)
+  void add_rows(List<Rows...> const &, std::string const & parent)
   {
-    return {row<Rows>()...};
+    (add_row<Rows>(parent), ...);
   }
 
-  template <class SmlRow>
-  Row row()
+  template <class Row>
+  void add_row(std::string const & parent)
   {
     namespace sml = boost::sml;
-    using Src = typename SmlRow::src_state;
-    using Dst = typename SmlRow::dst_state;
-    auto dst = std::string{};
+    using Dst = typename Row::dst_state;
+    auto transition = Diagram::Transition{};
+    transition.source =
+      add_state<typename Row::src_state>(parent, bool{Row::initial}, bool{Row::history});
     if constexpr (std::is_same_v<Dst, sml::back::terminate_state>) {
-      dst = "[*]";
+      transition.target = Diagram::terminated;
     } else if constexpr (!std::is_same_v<Dst, sml::front::internal>) {
-      dst = state_name<Dst>();
+      transition.target = add_state<Dst>(parent, false, false);
     }
-    return Row{
-      state_name<Src>(),
-      dst,
-      transition_label<SmlRow>(),
-      SmlRow::initial,
-      SmlRow::history,
-      [this](int depth) {
-        write_composite<Src>(depth);
-        write_composite<Dst>(depth);
-      }};
+    using Event = typename Row::event;
+    if constexpr (std::is_same_v<Event, sml::back::on_entry<sml::_, sml::_>>) {
+      transition.event = "entry";
+    } else if constexpr (std::is_same_v<Event, sml::back::on_exit<sml::_, sml::_>>) {
+      transition.event = "exit";
+    } else if constexpr (!std::is_same_v<Event, sml::back::anonymous>) {
+      transition.event = type_name<Event>();
+    }
+    if constexpr (!std::is_same_v<typename Row::guard, sml::front::always>) {
+      transition.guard = BehaviourName<typename Row::guard>::of("guard");
+    }
+    if constexpr (!std::is_same_v<typename Row::action, sml::front::none>) {
+      transition.action = BehaviourName<typename Row::action>::of("action");
+    }
+    diagram_.transitions.push_back(std::move(transition));
+  }
+
+  // Returns the state's path
+  template <class State>
+  std::string add_state(std::string const & parent, bool initial, bool history)
+  {
+    using Type = typename SubMachine<State>::type;
+    auto const path = (parent.empty() ? "" : parent + "/") + type_name<Type>();
+    auto const known = std::find_if(
+      diagram_.states.begin(), diagram_.states.end(),
+      [&path](Diagram::State const & state) { return state.path == path; });
+    if (known != diagram_.states.end()) {
+      known->initial = known->initial || initial;
+      known->history = known->history || history;
+      return path;
+    }
+    diagram_.states.push_back({path, 0, initial, history});
+    if constexpr (SubMachine<State>::value) {
+      composites_.push_back([this, path] { add_table<Type>(path); });
+    }
+    return path;
   }
 
   // A table's regions are the groups of states that transitions connect, in
   // the order the table first mentions them. SML gives each region its own
   // initial state.
-  static std::vector<Region> regions_of(std::vector<Row> const & rows)
+  void number_regions(std::size_t first_state, std::size_t first_transition)
   {
-    auto groups = std::vector<std::set<std::string>>{};
-    for (auto const & row : rows) {
-      auto connected = std::set<std::string>{row.src};
-      if (!row.dst.empty() && row.dst != "[*]") {
-        connected.insert(row.dst);
+    auto & states = diagram_.states;
+    // Starts with a region per state, and merges those that are connected
+    for (auto i = first_state; i < states.size(); ++i) {
+      states[i].region = i;
+    }
+    auto const region_of = [&states](std::string const & path) {
+      return std::find_if(
+               states.begin(), states.end(),
+               [&path](Diagram::State const & state) { return state.path == path; })
+        ->region;
+    };
+    for (auto i = first_transition; i < diagram_.transitions.size(); ++i) {
+      auto const & transition = diagram_.transitions[i];
+      if (transition.target.empty() || transition.target == Diagram::terminated) {
+        continue;
       }
-      auto const touches = [&connected](std::set<std::string> const & group) {
-        return std::any_of(group.begin(), group.end(), [&connected](std::string const & state) {
-          return connected.count(state) > 0;
-        });
-      };
-      for (auto const & group : groups) {
-        if (touches(group)) {
-          connected.insert(group.begin(), group.end());
+      auto const a = region_of(transition.source);
+      auto const b = region_of(transition.target);
+      for (auto s = first_state; s < states.size(); ++s) {
+        if (states[s].region == std::max(a, b)) {
+          states[s].region = std::min(a, b);
         }
       }
-      groups.erase(std::remove_if(groups.begin(), groups.end(), touches), groups.end());
-      groups.push_back(std::move(connected));
     }
-
-    auto regions = std::vector<Region>{};
-    auto region_of_group = std::map<std::size_t, std::size_t>{};
-    for (auto const & row : rows) {
-      auto const group = std::find_if(
-        groups.begin(), groups.end(), [&row](auto const & g) { return g.count(row.src) > 0; });
-      auto const [it, added] = region_of_group.emplace(group - groups.begin(), regions.size());
-      if (added) {
-        regions.emplace_back();
-      }
-      regions[it->second].push_back(row);
+    auto used = std::set<std::size_t>{};
+    for (auto i = first_state; i < states.size(); ++i) {
+      used.insert(states[i].region);
     }
-    return regions;
-  }
-
-  void write_regions(std::vector<Region> const & regions, int depth)
-  {
-    for (auto const & region : regions) {
-      if (&region != &regions.front()) {
-        add(depth, "--");
-      }
-      auto const initial =
-        std::find_if(region.begin(), region.end(), [](Row const & row) { return row.initial; });
-      if (initial != region.end()) {
-        add(depth, std::string{initial->history ? "[H]" : "[*]"} + " --> " + initial->src);
-      }
-      for (auto const & row : region) {
-        write_row(row, depth);
-      }
+    for (auto i = first_state; i < states.size(); ++i) {
+      states[i].region = std::distance(used.begin(), used.find(states[i].region));
     }
-  }
-
-  void write_row(Row const & row, int depth)
-  {
-    row.write_composites(depth);
-    if (row.dst.empty()) {
-      add(depth, row.src + " : " + row.label);
-    } else {
-      add(depth, row.src + " --> " + row.dst + (row.label.empty() ? "" : " : " + row.label));
-    }
-  }
-
-  template <class State>
-  void write_composite(int depth)
-  {
-    if constexpr (SubMachine<State>::value) {
-      using Fsm = typename SubMachine<State>::type;
-      if (composites_.insert(type_name<Fsm>()).second) {
-        add(depth, "state " + type_name<Fsm>() + " {");
-        write_regions(regions_of(rows<Fsm>()), depth + 1);
-        add(depth, "}");
-      }
-    }
-  }
-
-  template <class Row>
-  static std::string transition_label()
-  {
-    namespace sml = boost::sml;
-    using Event = typename Row::event;
-    auto label = std::string{};
-    if constexpr (std::is_same_v<Event, sml::back::on_entry<sml::_, sml::_>>) {
-      label = "entry";
-    } else if constexpr (std::is_same_v<Event, sml::back::on_exit<sml::_, sml::_>>) {
-      label = "exit";
-    } else if constexpr (!std::is_same_v<Event, sml::back::anonymous>) {
-      label = type_name<Event>();
-    }
-    if constexpr (!std::is_same_v<typename Row::guard, sml::front::always>) {
-      label += " [" + BehaviourName<typename Row::guard>::of("guard") + "]";
-    }
-    if constexpr (!std::is_same_v<typename Row::action, sml::front::none>) {
-      label += " / " + BehaviourName<typename Row::action>::of("action");
-    }
-    return label.erase(0, label.find_first_not_of(' '));
-  }
-
-  template <class State>
-  static std::string state_name()
-  {
-    return type_name<typename SubMachine<State>::type>();
   }
 
   // A guard or action as written in the table. SML wraps each callable, and
@@ -284,22 +265,189 @@ private:
     return parenthesise ? "(" + joined + ")" : joined;
   }
 
-  void add(int depth, std::string const & line)
+  Diagram diagram_;
+  std::vector<std::function<void()>> composites_;
+};
+
+// PlantUML and Mermaid share most of their notation
+enum class Notation
+{
+  PlantUml,
+  Mermaid
+};
+
+class DiagramWriter
+{
+public:
+  DiagramWriter(Diagram const & diagram, Notation notation) : diagram_{diagram}, notation_{notation}
   {
-    lines_.push_back(std::string(2 * depth, ' ') + line);
   }
 
-  std::vector<std::string> lines_;
-  std::set<std::string> composites_;
+  std::string write()
+  {
+    add(0, is_mermaid() ? "stateDiagram-v2" : "@startuml");
+    // Both separate regions only inside a state
+    if (has_regions("")) {
+      add(0, "state " + diagram_.machine + " {");
+      write_table("", 1);
+      add(0, "}");
+    } else {
+      write_table("", 0);
+    }
+    if (!is_mermaid()) {
+      add(0, "@enduml");
+    }
+    return std::move(text_);
+  }
+
+private:
+  bool is_mermaid() const { return notation_ == Notation::Mermaid; }
+
+  bool has_regions(std::string const & parent) const
+  {
+    return std::any_of(
+      diagram_.states.begin(), diagram_.states.end(), [&parent](Diagram::State const & state) {
+        return state.region > 0 && parent_of(state.path) == parent;
+      });
+  }
+
+  void write_table(std::string const & parent, int depth)
+  {
+    for (auto region = std::size_t{0};; ++region) {
+      auto states = std::vector<Diagram::State>{};
+      std::copy_if(
+        diagram_.states.begin(), diagram_.states.end(), std::back_inserter(states),
+        [&parent, region](Diagram::State const & state) {
+          return state.region == region && parent_of(state.path) == parent;
+        });
+      if (states.empty()) {
+        return;
+      }
+      if (region > 0) {
+        add(depth, "--");
+      }
+      write_region(states, depth);
+    }
+  }
+
+  void write_region(std::vector<Diagram::State> const & states, int depth)
+  {
+    for (auto const & state : states) {
+      write_state(state, depth);
+    }
+    for (auto const & transition : diagram_.transitions) {
+      auto const here = std::any_of(
+        states.begin(), states.end(),
+        [&transition](Diagram::State const & state) { return state.path == transition.source; });
+      if (here && !transition.target.empty()) {
+        auto const target =
+          transition.target == Diagram::terminated ? transition.target : id_of(transition.target);
+        auto const label = label_of(transition);
+        add(
+          depth,
+          id_of(transition.source) + " --> " + target + (label.empty() ? "" : " : " + label));
+      }
+    }
+  }
+
+  void write_state(Diagram::State const & state, int depth)
+  {
+    auto const id = id_of(state.path);
+    auto const name = escape(name_of(state.path));
+    auto const declaration = "state " + (id == name ? id : "\"" + name + "\" as " + id);
+    if (is_composite(state.path)) {
+      add(depth, declaration + " {");
+      write_table(state.path, depth + 1);
+      add(depth, "}");
+    } else if (id != name) {
+      add(depth, declaration);
+    }
+    if (state.initial) {
+      add(depth, (state.history && !is_mermaid() ? "[H] --> " : "[*] --> ") + id);
+    }
+    auto first = true;
+    for (auto const & transition : diagram_.transitions) {
+      if (transition.source == state.path && transition.target.empty()) {
+        if (is_mermaid() && first) {
+          // Mermaid shows a state's first line in place of its name
+          add(depth, id + " : " + name);
+        }
+        first = false;
+        add(depth, id + " : " + label_of(transition));
+      }
+    }
+  }
+
+  bool is_composite(std::string const & path) const
+  {
+    return std::any_of(
+      diagram_.states.begin(), diagram_.states.end(),
+      [&path](Diagram::State const & state) { return parent_of(state.path) == path; });
+  }
+
+  // The state's name, unless another composite state has one of the same name:
+  // both notations would draw those as one state
+  std::string id_of(std::string const & path) const
+  {
+    auto const same_name = std::count_if(
+      diagram_.states.begin(), diagram_.states.end(),
+      [&path](Diagram::State const & state) { return name_of(state.path) == name_of(path); });
+    auto id = same_name > 1 ? path : name_of(path);
+    std::replace_if(
+      id.begin(), id.end(), [](unsigned char c) { return std::isalnum(c) == 0 && c != '_'; }, '_');
+    return id;
+  }
+
+  std::string label_of(Diagram::Transition const & transition) const
+  {
+    auto label = transition.event;
+    if (!transition.guard.empty()) {
+      label += (label.empty() ? "[" : " [") + transition.guard + "]";
+    }
+    if (!transition.action.empty()) {
+      label += (label.empty() ? "/ " : " / ") + transition.action;
+    }
+    return escape(label);
+  }
+
+  std::string escape(std::string text) const
+  {
+    if (is_mermaid()) {
+      for (auto const & [from, to] :
+           {std::pair{"::", "."}, std::pair{"<", "\u2039"}, std::pair{">", "\u203A"}}) {
+        for (auto at = text.find(from); at != std::string::npos; at = text.find(from)) {
+          text.replace(at, std::string{from}.size(), to);
+        }
+      }
+    }
+    return text;
+  }
+
+  void add(int depth, std::string const & line)
+  {
+    text_ += std::string(2 * depth, ' ') + line + "\n";
+  }
+
+  Diagram const & diagram_;
+  Notation notation_;
+  std::string text_;
 };
 }  // namespace detail
 
 template <class Fsm>
-std::string plantuml()
+Diagram diagram()
 {
-  auto writer = detail::PlantUmlWriter{};
-  writer.write_machine<Fsm>();
-  return writer.str();
+  return detail::DiagramBuilder{}.build<Fsm>();
+}
+
+inline std::string to_plantuml(Diagram const & diagram)
+{
+  return detail::DiagramWriter{diagram, detail::Notation::PlantUml}.write();
+}
+
+inline std::string to_mermaid(Diagram const & diagram)
+{
+  return detail::DiagramWriter{diagram, detail::Notation::Mermaid}.write();
 }
 }  // namespace sml_ros2
 

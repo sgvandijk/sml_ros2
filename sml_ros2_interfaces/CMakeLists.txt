@@ -6,6 +6,9 @@ find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/DiagramState.msg"
+  "msg/DiagramTransition.msg"
+  "msg/StateMachineDiagram.msg"
   "msg/StateMachineStatus.msg"
   "msg/StatePath.msg"
   "srv/DescribeStateMachine.srv"

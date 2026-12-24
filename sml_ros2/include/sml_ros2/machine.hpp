@@ -346,7 +346,7 @@ public:
     return last_event_;
   }
 
-  std::string plantuml() const { return sml_ros2::plantuml<Fsm>(); }
+  Diagram diagram() const { return sml_ros2::diagram<Fsm>(); }
 
   rclcpp::CallbackGroup::SharedPtr callback_group() const { return callback_group_; }
 

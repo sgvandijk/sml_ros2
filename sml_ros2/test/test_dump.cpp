@@ -14,7 +14,11 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 #include "boost/sml.hpp"
+#include "sml_ros2/call.hpp"
 #include "sml_ros2/dump.hpp"
 
 namespace
@@ -82,7 +86,7 @@ struct Fsm
 
 TEST(PlantUml, DrawsTheTableWithCompositeStatesNested)
 {
-  auto const uml = sml_ros2::plantuml<Fsm>();
+  auto const uml = sml_ros2::to_plantuml(sml_ros2::diagram<Fsm>());
 
   EXPECT_EQ(
     uml,
@@ -90,9 +94,9 @@ TEST(PlantUml, DrawsTheTableWithCompositeStatesNested)
     "[*] --> Idle\n"
     "state Moving {\n"
     "  [H] --> Driving\n"
-    "  Driving --> Parked : Arrived / action\n"
     "  Parked : entry / action\n"
     "  Parked : Go / action\n"
+    "  Driving --> Parked : Arrived / action\n"
     "}\n"
     "Idle --> Moving : Go [IsReady]\n"
     "Moving --> Idle : Stop [guard]\n"
@@ -152,7 +156,7 @@ struct Robot
 
 TEST(PlantUml, SeparatesParallelRegionsInsideAStateNamedAfterTheTable)
 {
-  auto const uml = sml_ros2::plantuml<Robot>();
+  auto const uml = sml_ros2::to_plantuml(sml_ros2::diagram<Robot>());
 
   EXPECT_EQ(
     uml,
@@ -216,21 +220,25 @@ struct Delivery
   }
 };
 
-TEST(PlantUml, MarksTheInitialStateOfEveryCompositeEvenWhenTheyShareItsType)
+TEST(PlantUml, KeepsStatesOfTheSameTypeInDifferentCompositesApart)
 {
-  auto const uml = sml_ros2::plantuml<Delivery>();
+  auto const uml = sml_ros2::to_plantuml(sml_ros2::diagram<Delivery>());
 
   EXPECT_EQ(
     uml,
     "@startuml\n"
-    "[*] --> Loading\n"
     "state Loading {\n"
-    "  [*] --> Parked\n"
-    "  Parked --> Driving : Go\n"
+    "  state \"Parked\" as Loading_Parked\n"
+    "  [*] --> Loading_Parked\n"
+    "  state \"Driving\" as Loading_Driving\n"
+    "  Loading_Parked --> Loading_Driving : Go\n"
     "}\n"
+    "[*] --> Loading\n"
     "state Unloading {\n"
-    "  [*] --> Parked\n"
-    "  Parked --> Driving : Stop\n"
+    "  state \"Parked\" as Unloading_Parked\n"
+    "  [*] --> Unloading_Parked\n"
+    "  state \"Driving\" as Unloading_Driving\n"
+    "  Unloading_Parked --> Unloading_Driving : Stop\n"
     "}\n"
     "Loading --> Unloading : Arrived\n"
     "@enduml\n");
@@ -262,7 +270,7 @@ struct Combined
 
 TEST(PlantUml, WritesCombinedGuardsAndActionsAsInTheTable)
 {
-  auto const uml = sml_ros2::plantuml<Combined>();
+  auto const uml = sml_ros2::to_plantuml(sml_ros2::diagram<Combined>());
 
   EXPECT_EQ(
     uml,
@@ -270,5 +278,97 @@ TEST(PlantUml, WritesCombinedGuardsAndActionsAsInTheTable)
     "[*] --> Idle\n"
     "Idle --> Driving : Go [IsReady && !(IsSafe || guard)] / (Log, action)\n"
     "@enduml\n");
+}
+
+TEST(Mermaid, KeepsTheNamesOfStatesWithActionsAndShowsHistoryAsInitial)
+{
+  auto const mermaid = sml_ros2::to_mermaid(sml_ros2::diagram<Fsm>());
+
+  EXPECT_EQ(
+    mermaid,
+    "stateDiagram-v2\n"
+    "[*] --> Idle\n"
+    "state Moving {\n"
+    "  [*] --> Driving\n"
+    "  Parked : Parked\n"
+    "  Parked : entry / action\n"
+    "  Parked : Go / action\n"
+    "  Driving --> Parked : Arrived / action\n"
+    "}\n"
+    "Idle --> Moving : Go [IsReady]\n"
+    "Moving --> Idle : Stop [guard]\n"
+    "Idle --> [*] : Shutdown\n");
+}
+
+template <class T>
+struct Received
+{
+};
+struct Pose
+{
+};
+struct Battery
+{
+  bool is_ok() const { return true; }
+};
+
+struct Special
+{
+  auto operator()() const
+  {
+    using boost::sml::event;
+    using boost::sml::state;
+    // clang-format off
+    return boost::sml::make_transition_table(
+      *state<Idle> + event<Received<Pose>> [sml_ros2::call<&Battery::is_ok>] = state<Driving>
+    );
+    // clang-format on
+  }
+};
+
+TEST(Mermaid, ReplacesCharactersThatItCannotShow)
+{
+  auto const mermaid = sml_ros2::to_mermaid(sml_ros2::diagram<Special>());
+
+  EXPECT_EQ(
+    mermaid,
+    "stateDiagram-v2\n"
+    "[*] --> Idle\n"
+    "Idle --> Driving : Received\u2039Pose\u203A [is_ok]\n");
+}
+
+TEST(Diagram, ListsStatesByPathAndNumbersTheRegionsOfEveryTable)
+{
+  auto const diagram = sml_ros2::diagram<Robot>();
+
+  auto states = std::vector<std::string>{};
+  for (auto const & state : diagram.states) {
+    states.push_back(
+      state.path + " " + std::to_string(state.region) + (state.initial ? " initial" : ""));
+  }
+  EXPECT_EQ(diagram.machine, "Robot");
+  EXPECT_EQ(
+    states, (std::vector<std::string>{
+              "Idle 0 initial", "Patrolling 0", "BatteryOk 1 initial", "BatteryCritical 1",
+              "Patrolling/Driving 0 initial", "Patrolling/Parked 0",
+              "Patrolling/LightsOff 1 initial", "Patrolling/LightsOn 1"}));
+}
+
+TEST(Diagram, SplitsTransitionsIntoTheirParts)
+{
+  auto const diagram = sml_ros2::diagram<Fsm>();
+
+  auto transitions = std::vector<std::vector<std::string>>{};
+  for (auto const & t : diagram.transitions) {
+    transitions.push_back({t.source, t.target, t.event, t.guard, t.action});
+  }
+  EXPECT_EQ(
+    transitions, (std::vector<std::vector<std::string>>{
+                   {"Idle", "Moving", "Go", "IsReady", ""},
+                   {"Moving", "Idle", "Stop", "guard", ""},
+                   {"Idle", sml_ros2::Diagram::terminated, "Shutdown", "", ""},
+                   {"Moving/Driving", "Moving/Parked", "Arrived", "", "action"},
+                   {"Moving/Parked", "", "entry", "", "action"},
+                   {"Moving/Parked", "", "Go", "", "action"}}));
 }
 }  // namespace

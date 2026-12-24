@@ -7,7 +7,7 @@ example has the same layout:
 - a node in `src/` that wires it to ROS and implements its ports;
 - tests in `test/` for the table, and for three of the nodes also for the wiring.
 
-Every node publishes its state on `~/state` and serves its diagram on `~/describe`:
+Every node publishes its state on `~/state` and returns its diagram from `~/describe`:
 
 ```sh
 ros2 run sml_ros2_examples speed_limiter
