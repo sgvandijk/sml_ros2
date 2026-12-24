@@ -34,6 +34,7 @@
 
 #include "boost/sml.hpp"
 #include "rclcpp/callback_group.hpp"
+#include "rclcpp/clock.hpp"
 #include "rclcpp/logger.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp/timer.hpp"
@@ -42,6 +43,7 @@
 #include "sml_ros2/dump.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/logger.hpp"
+#include "sml_ros2/state_entry.hpp"
 
 namespace sml_ros2
 {
@@ -149,6 +151,7 @@ public:
   template <class NodeT>
   explicit Machine(NodeT & node, Deps &... deps)
   : logger_{node.get_logger()},
+    clock_{node.get_clock()},
     callback_group_{node.create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)},
     timers_{node, callback_group_},
     sml_logger_{logger_},
@@ -174,6 +177,7 @@ public:
     if (!sm_) {
       auto const in_transition = detail::ScopedFlag{in_transition_};
       std::apply([this](Deps &... deps) { sm_.emplace(sml_logger_, deps...); }, deps_);
+      record_entries("");
     }
     started_ = true;
     update_hooks();
@@ -204,6 +208,7 @@ public:
     }
     held_.clear();
     last_event_.clear();
+    entries_.clear();
     if (sm_) {
       sm_.reset();
       notify_states_changed();
@@ -258,6 +263,7 @@ public:
     }();
     if (handled) {
       last_event_ = detail::type_name<Event>();
+      record_entries(last_event_);
     } else {
       RCLCPP_DEBUG(logger_, "No transition for %s", detail::type_name<Event>().c_str());
     }
@@ -318,22 +324,26 @@ public:
     });
   }
 
-  // Names of the active states, one path per region, each from the outermost
-  // state to the innermost: {{"Operating", "Navigating"}, {"BatteryOk"}}
-  std::vector<std::vector<std::string>> active_states() const
+  // The active innermost state of each region, with the composite states it is
+  // in: {"Operating/Navigating", "BatteryOk"}
+  std::vector<std::string> active_states() const
   {
     auto const lock = std::lock_guard{lifeline_->mutex};
-    auto paths = std::vector<std::vector<std::string>>{};
-    if (!sm_) {
-      return paths;
-    }
-    for (auto const & path : detail::active_paths(*sm_)) {
-      auto & names = paths.emplace_back();
-      for (auto const & state : path) {
-        names.push_back(state.name);
+    auto states = std::vector<std::string>{};
+    if (sm_) {
+      for (auto const & path : detail::active_paths(*sm_)) {
+        states.push_back(detail::join(path));
       }
     }
-    return paths;
+    return states;
+  }
+
+  // How each active state was entered, region by region and composite states
+  // before the states in them. Like hooks, they don't see self-transitions.
+  std::vector<StateEntry> entries() const
+  {
+    auto const lock = std::lock_guard{lifeline_->mutex};
+    return entries_;
   }
 
   // Name of the outermost transition table
@@ -414,6 +424,15 @@ private:
     }
   }
 
+  void record_entries(std::string const & event)
+  {
+    auto paths = std::vector<std::string>{};
+    for (auto const & path : detail::active_paths(*sm_)) {
+      paths.push_back(detail::join(path));
+    }
+    entries_ = detail::update_entries(entries_, paths, event, clock_->now());
+  }
+
   std::vector<detail::ActiveState> active() const
   {
     return sm_ ? detail::active_states(*sm_) : std::vector<detail::ActiveState>{};
@@ -481,6 +500,7 @@ private:
   }
 
   rclcpp::Logger logger_;
+  rclcpp::Clock::SharedPtr clock_;
   rclcpp::CallbackGroup::SharedPtr callback_group_;
   detail::Timers timers_;
   RclcppLogger sml_logger_;
@@ -499,6 +519,7 @@ private:
   // Call outcomes waiting for start()
   std::vector<std::function<void()>> held_;
   std::string last_event_;
+  std::vector<StateEntry> entries_;
 
   // Declared last so the timers and entities are destroyed first, before
   // anything their callbacks use

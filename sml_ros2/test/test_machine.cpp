@@ -37,7 +37,7 @@ using namespace std::chrono_literals;
 using namespace test_fsm;  // NOLINT(build/namespaces)
 
 using Machine = sml_ros2::Machine<Fsm, Context>;
-using Paths = std::vector<std::vector<std::string>>;
+using Names = std::vector<std::string>;
 
 class MachineTest : public test_support::RosTest
 {
@@ -154,10 +154,36 @@ TEST_F(MachineTest, ReportsNestedStatesOuterFirst)
 
   machine_.process_event(Go{});
 
-  EXPECT_EQ(machine_.active_states(), (Paths{{"Moving", "Driving"}}));
+  EXPECT_EQ(machine_.active_states(), (Names{"Moving/Driving"}));
   EXPECT_TRUE(machine_.is<Moving>());
   EXPECT_TRUE(machine_.is<Driving>());
   EXPECT_FALSE(machine_.is<Idle>());
+}
+
+TEST_F(MachineTest, RemembersHowEachActiveStateWasEntered)
+{
+  machine_.start();
+  auto const at_start = machine_.entries();
+
+  machine_.process_event(Go{});
+  auto const moving = machine_.entries();
+  machine_.process_event(Again{});
+  auto const after_self_transition = machine_.entries();
+
+  ASSERT_EQ(at_start.size(), 1U);
+  EXPECT_EQ(at_start[0].state, "Idle");
+  EXPECT_EQ(at_start[0].source, "");
+  EXPECT_EQ(at_start[0].event, "");
+  ASSERT_EQ(moving.size(), 2U);
+  EXPECT_EQ(moving[0].state, "Moving");
+  EXPECT_EQ(moving[0].source, "Idle");
+  EXPECT_EQ(moving[0].event, "Go");
+  EXPECT_GE(moving[0].since, at_start[0].since);
+  // The initial state of Moving, so it came from nowhere in there
+  EXPECT_EQ(moving[1].state, "Moving/Driving");
+  EXPECT_EQ(moving[1].source, "");
+  EXPECT_EQ(moving[1].event, "Go");
+  EXPECT_EQ(after_self_transition[1].since, moving[1].since);
 }
 
 TEST_F(MachineTest, StartRunsEnterHooksOfTheInitialState)
@@ -346,9 +372,24 @@ TEST_F(RegionsTest, ReportsOnePathPerRegion)
 
   robot_.process_event(Go{});
 
-  EXPECT_EQ(robot_.active_states(), (Paths{{"Moving", "Driving"}, {"BatteryOk"}}));
+  EXPECT_EQ(robot_.active_states(), (Names{"Moving/Driving", "BatteryOk"}));
   EXPECT_TRUE(robot_.is<Driving>());
   EXPECT_TRUE(robot_.is<BatteryOk>());
+}
+
+TEST_F(RegionsTest, RemembersTheSourceOfAStateInItsOwnRegion)
+{
+  robot_.start();
+  robot_.process_event(Go{});
+
+  robot_.process_event(BatteryLow{});
+
+  auto const entries = robot_.entries();
+  ASSERT_EQ(entries.size(), 2U);
+  EXPECT_EQ(entries[0].state, "Idle");
+  EXPECT_EQ(entries[0].source, "Moving");
+  EXPECT_EQ(entries[1].state, "BatteryCritical");
+  EXPECT_EQ(entries[1].source, "BatteryOk");
 }
 
 TEST_F(RegionsTest, RunsTheHooksOfEveryRegionAnEventChanges)

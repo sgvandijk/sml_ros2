@@ -86,6 +86,7 @@ protected:
       battery_->publish(msg);
       return reaches(state, std::chrono::seconds{0});
     });
+    EXPECT_TRUE(reaches(state, std::chrono::seconds{0}));
   }
 
   sml_ros2::FakeActionServer<NavigateToPose> navigation_{*test_node_, "navigate_to_pose"};
@@ -119,11 +120,11 @@ TEST_F(PatrolNodeTest, ChargesWhenLowAndThenCarriesOnToTheSameWaypoint)
   ASSERT_TRUE(send_patrol({pose_at(1.0), pose_at(2.0)}));
   expect_navigation_goals(1);
 
-  report_charge_until(0.1F, "ToCharger");
+  report_charge_until(0.1F, "OnPatrol/ToCharger");
   expect_navigation_goals(2);
   navigation_.succeed(NavigateToPose::Result{});
   spin_until([this] { return !charger_.requests().empty(); });
-  report_charge_until(0.97F, "Driving");
+  report_charge_until(0.97F, "OnPatrol/Driving");
   expect_navigation_goals(3);
 
   EXPECT_EQ(navigation_.goals()[1].pose.pose.position.x, -5.0);
@@ -138,7 +139,7 @@ TEST_F(PatrolNodeTest, AbortsThePatrolWhenTheChargerRefuses)
   ASSERT_TRUE(send_patrol({pose_at(1.0)}));
   expect_navigation_goals(1);
 
-  report_charge_until(0.1F, "ToCharger");
+  report_charge_until(0.1F, "OnPatrol/ToCharger");
   expect_navigation_goals(2);
   navigation_.succeed(NavigateToPose::Result{});
   spin_until([this] { return outcome_.has_value(); });

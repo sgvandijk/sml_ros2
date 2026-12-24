@@ -517,7 +517,7 @@ Use its methods to execute the machine:
   `start()`, so that a state waiting for one does not get stuck.
 - Call `process_event(event)` to pass in an event. It returns
   whether a transition handled it.
-- Use `is<State>()`, `active_states()`, `last_event()` and
+- Use `is<State>()`, `active_states()`, `entries()`, `last_event()` and
   `diagram()` to inspect the machine.
 - Call `machine_.close()` as the first statement in your node's
   destructor, to ensure that no action runs on a half-destroyed node.
@@ -705,16 +705,36 @@ running machine:
 
 - The topic `~/state` holds a
   `sml_ros2_interfaces/msg/StateMachineStatus`, published whenever the
-  active states change. It holds one path of state names per region,
-  outermost first, and the last handled event. The topic is latched, so
-  late joiners get the current states too.
-- The service `~/describe` returns the transition table as
-  PlantUML. Lambdas show as `action` and `guard`; named function
-  objects and methods used with `call` show their names. Combinations show as written, such as
-  `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
+  active states change. It holds:
+  - the active state of each region, such as `Operating/Navigating` for
+    a nested state;
+  - how each active state was entered: from which state, by which event
+    and when;
+  - the last handled event.
+- The topic `~/diagram` holds the transition table as data, for tools
+  that draw it themselves.
+- The service `~/describe` returns the table as a PlantUML or Mermaid
+  diagram:
 
-Use `publish_status` or `serve_description` for only one of the two, or
-to choose its name.
+    ```sh
+    ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine "{format: 1}"
+    ```
+
+    The format is `PLANTUML` (0, the default) or `MERMAID` (1), which
+    GitHub shows as a diagram.
+
+Both topics are latched: late joiners get the current states and the
+diagram, and recordings hold both.
+
+In diagrams, lambdas show as `action` and `guard`; named function
+objects and methods used with `call` show their names. Combinations
+show as written, such as
+`[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
+
+Use `publish_status`, `publish_diagram` or `serve_description` for only
+one of them, or to choose its name. In code, `machine.diagram()` returns
+the table as data, and `to_plantuml` and `to_mermaid` turn that into
+text.
 
 Transitions are logged at `INFO` through the node's logger; events,
 guards and actions at `DEBUG`.

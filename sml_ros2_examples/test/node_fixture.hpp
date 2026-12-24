@@ -75,7 +75,7 @@ private:
     if (last_status_.active_states.empty()) {
       return "";
     }
-    return last_status_.active_states.front().states.back();
+    return last_status_.active_states.front();
   }
 
   rclcpp::executors::SingleThreadedExecutor executor_;

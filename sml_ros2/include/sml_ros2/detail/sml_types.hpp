@@ -76,6 +76,16 @@ struct ActiveState
 // outermost first
 using StatePath = std::vector<ActiveState>;
 
+// "Operating/Navigating"
+inline std::string join(StatePath const & path)
+{
+  auto joined = std::string{};
+  for (auto const & state : path) {
+    joined += (joined.empty() ? "" : "/") + state.name;
+  }
+  return joined;
+}
+
 template <class Parent, class Sm>
 void collect_paths(Sm const & sm, StatePath const & outer, std::vector<StatePath> & paths);
 

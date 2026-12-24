@@ -27,9 +27,9 @@
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/diagram_state.hpp"
 #include "sml_ros2_interfaces/msg/diagram_transition.hpp"
+#include "sml_ros2_interfaces/msg/state_entry.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_diagram.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
-#include "sml_ros2_interfaces/msg/state_path.hpp"
 #include "sml_ros2_interfaces/srv/describe_state_machine.hpp"
 
 // Functions that let tools look into a running machine. Like the inputs, the
@@ -69,9 +69,14 @@ void publish_status(Machine & machine, Node & node, std::string const & topic)
     auto status = Status{};
     status.header.stamp = clock->now();
     status.machine = machine.name();
-    for (auto & states : machine.active_states()) {
-      status.active_states.push_back(
-        sml_ros2_interfaces::msg::StatePath{}.set__states(std::move(states)));
+    status.active_states = machine.active_states();
+    for (auto const & entry : machine.entries()) {
+      status.entries.push_back(
+        sml_ros2_interfaces::msg::StateEntry{}
+          .set__state(entry.state)
+          .set__source(entry.source)
+          .set__event(entry.event)
+          .set__since(entry.since));
     }
     status.last_event = machine.last_event();
     publisher->publish(status);

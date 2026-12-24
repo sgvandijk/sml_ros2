@@ -59,8 +59,7 @@ TEST_F(IntrospectionTest, PublishesTheActiveStatesWhenTheyChange)
 
   ASSERT_EQ(statuses.size(), 2U);
   EXPECT_EQ(statuses[1].machine, "Fsm");
-  ASSERT_EQ(statuses[1].active_states.size(), 1U);
-  EXPECT_EQ(statuses[1].active_states[0].states, (std::vector<std::string>{"Moving", "Driving"}));
+  EXPECT_EQ(statuses[1].active_states, (std::vector<std::string>{"Moving/Driving"}));
   EXPECT_EQ(statuses[1].last_event, "Go");
 }
 
@@ -76,8 +75,40 @@ TEST_F(IntrospectionTest, ShowsTheCurrentStatesToLateJoiners)
   spin_until([&statuses] { return !statuses.empty(); });
 
   ASSERT_EQ(statuses.size(), 1U);
-  ASSERT_EQ(statuses[0].active_states.size(), 1U);
-  EXPECT_EQ(statuses[0].active_states[0].states, (std::vector<std::string>{"Idle"}));
+  EXPECT_EQ(statuses[0].active_states, (std::vector<std::string>{"Idle"}));
+}
+
+TEST_F(IntrospectionTest, ShowsOneActiveStatePerRegion)
+{
+  auto robot = sml_ros2::Machine<test_fsm::Robot>{*node_};
+  auto status = Status{};
+  auto const subscription = node_->create_subscription<Status>(
+    "~/state", 10, [&status](Status const & received) { status = received; });
+  sml_ros2::enable_inspection(robot, *node_);
+  robot.start();
+
+  robot.process_event(test_fsm::Go{});
+  spin_until([&status] { return status.last_event == "Go"; });
+
+  EXPECT_EQ(status.active_states, (std::vector<std::string>{"Moving/Driving", "BatteryOk"}));
+}
+
+TEST_F(IntrospectionTest, PublishesHowTheActiveStatesWereEntered)
+{
+  auto status = Status{};
+  auto const subscription = node_->create_subscription<Status>(
+    "~/state", 10, [&status](Status const & received) { status = received; });
+  sml_ros2::enable_inspection(machine_, *node_);
+  machine_.start();
+
+  machine_.process_event(test_fsm::Go{});
+  spin_until([&status] { return status.last_event == "Go"; });
+
+  ASSERT_EQ(status.entries.size(), 2U);
+  EXPECT_EQ(status.entries[0].state, "Moving");
+  EXPECT_EQ(status.entries[0].source, "Idle");
+  EXPECT_EQ(status.entries[0].event, "Go");
+  EXPECT_GT(rclcpp::Time{status.entries[0].since}.nanoseconds(), 0);
 }
 
 TEST_F(IntrospectionTest, ShowsTheDiagramToLateJoiners)
