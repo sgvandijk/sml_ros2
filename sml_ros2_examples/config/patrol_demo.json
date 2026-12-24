@@ -1,0 +1,99 @@
+{
+  "configById": {
+    "sml_ros2 State Machine.State Machine!patrol": {
+      "machine": "/patrol",
+      "view": "focus",
+      "follow": false
+    },
+    "3D!robot": {
+      "followTf": "map",
+      "followMode": "follow-none",
+      "cameraState": {
+        "distance": 24,
+        "perspective": true,
+        "phi": 35,
+        "thetaOffset": 0,
+        "target": [
+          3,
+          2.5,
+          0
+        ],
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "instanceId": "grid",
+          "label": "Grid",
+          "visible": true,
+          "frameId": "map",
+          "size": 14,
+          "divisions": 14
+        }
+      }
+    },
+    "StateTransitions!states": {
+      "paths": [
+        {
+          "value": "/patrol/state.active_states[0]",
+          "label": "State",
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "isSynced": true
+    },
+    "Plot!battery": {
+      "paths": [
+        {
+          "value": "/battery_state.percentage",
+          "label": "Battery",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "minYValue": 0,
+      "maxYValue": 1,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 60
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "direction": "column",
+    "first": {
+      "direction": "row",
+      "first": "sml_ros2 State Machine.State Machine!patrol",
+      "second": "3D!robot",
+      "splitPercentage": 72
+    },
+    "second": {
+      "direction": "row",
+      "first": "StateTransitions!states",
+      "second": "Plot!battery",
+      "splitPercentage": 65
+    },
+    "splitPercentage": 68
+  }
+}

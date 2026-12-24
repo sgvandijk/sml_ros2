@@ -10,10 +10,12 @@ find_package(boost_sml_vendor REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rclcpp_action REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(sml_ros2 REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 # The state machines: headers that need no ROS. Of sml_ros2, they only use
 # call.hpp, which doesn't either.
@@ -51,9 +53,16 @@ target_link_libraries(patrol
   example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${geometry_msgs_TARGETS} ${nav2_msgs_TARGETS}
   ${sensor_msgs_TARGETS} ${std_srvs_TARGETS})
 
+add_executable(simulated_robot src/simulated_robot_node.cpp)
+target_link_libraries(simulated_robot
+  rclcpp::rclcpp rclcpp_action::rclcpp_action tf2_ros::tf2_ros ${geometry_msgs_TARGETS}
+  ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS} ${std_srvs_TARGETS})
+
 install(
   TARGETS speed_limiter drive_mode motor_enabler docking_server battery_manager recovery patrol
+    simulated_robot
   DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -98,6 +107,13 @@ if(BUILD_TESTING)
   target_link_libraries(test_patrol_node
     example_machines sml_ros2::sml_ros2 rclcpp::rclcpp ${geometry_msgs_TARGETS}
     ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS} ${std_srvs_TARGETS})
+
+  ament_add_gtest(test_patrol_demo test/test_patrol_demo.cpp)
+  target_include_directories(test_patrol_demo PRIVATE src)
+  target_link_libraries(test_patrol_demo
+    example_machines sml_ros2::sml_ros2 rclcpp::rclcpp rclcpp_action::rclcpp_action
+    tf2_ros::tf2_ros ${geometry_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
+    ${std_srvs_TARGETS})
 endif()
 
 ament_package()

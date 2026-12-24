@@ -246,6 +246,26 @@ full. It brings together everything the other examples show one at a time.
   checks that the node drives the route and succeeds, that it charges and then carries on to the
   same waypoint, that a refusing charger aborts the patrol, and that an empty route is rejected.
 
+### Demo
+
+See the patrol run in [Lichtblick](https://github.com/lichtblick-suite/lichtblick), without a robot
+or Nav2:
+
+![The patrol demo in Lichtblick](../doc/patrol_demo.png)
+
+```sh
+ros2 launch sml_ros2_examples patrol_demo.launch.py
+```
+
+This starts the patrol node, a `simulated_robot` that drives, uses up its battery and charges, and
+the bridge to Lichtblick. A new patrol starts shortly after each one ends.
+
+1. Install the [panel](../sml_ros2_panel/README.md).
+2. In Lichtblick, open **Layouts** and import `config/patrol_demo.json`.
+3. Open a **Foxglove WebSocket** connection to `ws://localhost:8765`.
+
+It shows the state machine, the robot and its charger, a timeline of the states, and the battery.
+
 | Name | Type | |
 | --- | --- | --- |
 | `patrol` | `nav2_msgs/FollowWaypoints` | action it offers |

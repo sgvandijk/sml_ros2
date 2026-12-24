@@ -207,6 +207,9 @@ patrol that recharges on the way:
 Build them with `colcon build --packages-up-to sml_ros2_examples`. They
 use Nav2's messages; on Rolling, build `nav2_msgs` from source.
 
+The [patrol demo](sml_ros2_examples/README.md#demo) runs without a
+robot, and shows the state machine live in Lichtblick.
+
 ## When to use it
 
 sml_ros2 fits when a node's behaviour is a set of modes with clear
