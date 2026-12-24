@@ -4,7 +4,7 @@ A panel for [Lichtblick](https://github.com/lichtblick-suite/lichtblick)
 and [Foxglove](https://foxglove.dev) that shows sml_ros2 state machines,
 live or from a recording.
 
-![The panel following a delivery robot](../doc/panel.png)
+![The panel following a delivery robot](https://raw.githubusercontent.com/sgvandijk/sml_ros2/main/doc/panel.png)
 
 - **Focus** shows the active states, how each was entered and how long
   ago, and where it can go next. A narrow panel lists the neighbouring
@@ -18,17 +18,19 @@ instead of drawn as lines, which keeps the drawing readable.
 
 ## Install
 
-Build the panel with Node.js 24:
+For the desktop app, with Node.js 24 installed:
 
 ```sh
-cd sml_ros2_panel
-npm ci
-npm run package
+./install.sh             # Lichtblick
+./install.sh foxglove    # Foxglove
 ```
 
-Drag the resulting `.foxe` file into Lichtblick or the Foxglove desktop
-app, and add the **State Machine** panel to your layout. Every CI run
-also has the file, as the artifact `sml_ros2_panel`.
+Restart the app, and add the **State Machine** panel to your layout. Run
+the script again to update.
+
+For Lichtblick in the browser, or without Node.js, use the `.foxe` file.
+Every CI run has it as the artifact `sml_ros2_panel`, and `npm ci && npm
+run package` builds it. Drag it into the app.
 
 The panel is tested in Lichtblick 1.32. It only uses functions that
 Foxglove offers too, but has not been tried there yet.
