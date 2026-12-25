@@ -46,6 +46,10 @@ The [quick start](#quick-start) turns it into a complete node.
 Built on [Boost.SML](https://github.com/boost-ext/sml). Supports ROS 2
 Jazzy, Lyrical and Rolling, and needs C++17.
 
+> [!NOTE]
+> sml_ros2 is new. Its API and messages can still change between
+> versions until 1.0.0.
+
 ## Quick start
 
 ### Install

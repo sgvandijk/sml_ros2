@@ -2,7 +2,7 @@
 Changelog for package sml_ros2
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-0.1.0 (2026-12-24)
+0.1.0 (2026-12-25)
 ------------------
 * Run Boost.SML state machines in nodes and lifecycle nodes, with pausing and resetting
 * Turn subscriptions, services, timers and offered actions into events
