@@ -2,6 +2,11 @@
 Changelog for package sml_ros2
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Let ``enable_inspection`` take a name, for nodes with several machines
+* Describe machines in Mermaid by default
+
 0.1.0 (2026-12-25)
 ------------------
 * Run Boost.SML state machines in nodes and lifecycle nodes, with pausing and resetting

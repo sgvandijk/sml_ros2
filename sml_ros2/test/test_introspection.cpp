@@ -93,6 +93,28 @@ TEST_F(IntrospectionTest, ShowsOneActiveStatePerRegion)
   EXPECT_EQ(status.active_states, (std::vector<std::string>{"Moving/Driving", "BatteryOk"}));
 }
 
+TEST_F(IntrospectionTest, KeepsTheMachinesOfOneNodeApartByName)
+{
+  auto robot = sml_ros2::Machine<test_fsm::Robot>{*node_};
+  auto fsm_status = Status{};
+  auto robot_status = Status{};
+  auto const fsm_subscription = node_->create_subscription<Status>(
+    "~/state", 10, [&fsm_status](Status const & received) { fsm_status = received; });
+  auto const robot_subscription = node_->create_subscription<Status>(
+    "~/robot/state", 10, [&robot_status](Status const & received) { robot_status = received; });
+  sml_ros2::enable_inspection(machine_, *node_);
+  sml_ros2::enable_inspection(robot, *node_, "robot");
+
+  machine_.start();
+  robot.start();
+  spin_until([&] { return !fsm_status.machine.empty() && !robot_status.machine.empty(); });
+
+  EXPECT_EQ(fsm_status.machine, "Fsm");
+  EXPECT_EQ(robot_status.machine, "Robot");
+  EXPECT_EQ(node_->count_publishers("~/robot/diagram"), 1U);
+  EXPECT_EQ(node_->count_services("~/robot/describe"), 1U);
+}
+
 TEST_F(IntrospectionTest, PublishesHowTheActiveStatesWereEntered)
 {
   auto status = Status{};

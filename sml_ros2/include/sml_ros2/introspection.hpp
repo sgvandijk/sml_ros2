@@ -45,13 +45,15 @@ template <class Machine, class Node>
 void serve_description(Machine & machine, Node & node, std::string const & name = "~/describe");
 
 // Makes the machine visible from outside: its active states on `~/state`, and
-// its diagram on `~/diagram` and through the service `~/describe`
+// its diagram on `~/diagram` and through the service `~/describe`. A node with
+// several machines gives each a name, which puts them under `~/name/` instead.
 template <class Machine, class Node>
-void enable_inspection(Machine & machine, Node & node)
+void enable_inspection(Machine & machine, Node & node, std::string const & name = "")
 {
-  publish_status(machine, node);
-  publish_diagram(machine, node);
-  serve_description(machine, node);
+  auto const prefix = name.empty() ? "~/" : "~/" + name + "/";
+  publish_status(machine, node, prefix + "state");
+  publish_diagram(machine, node, prefix + "diagram");
+  serve_description(machine, node, prefix + "describe");
 }
 
 // Publishes the active states whenever they change. The topic is latched, so

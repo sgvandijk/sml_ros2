@@ -747,8 +747,15 @@ objects and methods used with `call` show their names. Combinations
 show as written, such as
 `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
 
+If your node has several machines, give each a name. This puts the topics
+and service of `arm_` under `~/arm/`:
+
+```c++
+sml_ros2::enable_inspection(arm_, *this, "arm");
+```
+
 Use `publish_status`, `publish_diagram` or `serve_description` for only
-one of them, or to choose its name. In code, `machine.diagram()` returns
+one of them. In code, `machine.diagram()` returns
 the table as data, and `to_plantuml` and `to_mermaid` turn that into
 text.
 
