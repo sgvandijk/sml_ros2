@@ -122,7 +122,7 @@ void publish_diagram(Machine & machine, Node & node, std::string const & topic)
   publisher->publish(message);
 }
 
-// Serves the transition table as PlantUML or Mermaid
+// Serves the transition table as Mermaid or PlantUML
 template <class Machine, class Node>
 void serve_description(Machine & machine, Node & node, std::string const & name)
 {
@@ -134,11 +134,11 @@ void serve_description(Machine & machine, Node & node, std::string const & name)
                  std::shared_ptr<Describe::Request> const request,
                  std::shared_ptr<Describe::Response> response) {
                  switch (request->format) {
-                   case Describe::Request::PLANTUML:
-                     response->diagram = to_plantuml(diagram);
-                     return;
                    case Describe::Request::MERMAID:
                      response->diagram = to_mermaid(diagram);
+                     return;
+                   case Describe::Request::PLANTUML:
+                     response->diagram = to_plantuml(diagram);
                      return;
                    default:
                      RCLCPP_WARN(logger, "Unknown diagram format %d", request->format);

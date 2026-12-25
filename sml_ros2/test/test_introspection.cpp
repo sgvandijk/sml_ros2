@@ -133,7 +133,7 @@ TEST_F(IntrospectionTest, ShowsTheDiagramToLateJoiners)
   EXPECT_EQ(diagram.transitions[0].event, "Go");
 }
 
-TEST_F(IntrospectionTest, DescribeServiceReturnsTheRequestedFormat)
+TEST_F(IntrospectionTest, DescribeServiceReturnsTheRequestedFormatOrElseMermaid)
 {
   sml_ros2::enable_inspection(machine_, *node_);
   auto const client = node_->create_client<Describe>("~/describe");
@@ -145,8 +145,9 @@ TEST_F(IntrospectionTest, DescribeServiceReturnsTheRequestedFormat)
     return future.get()->diagram;
   };
 
-  EXPECT_EQ(describe(Describe::Request::PLANTUML), sml_ros2::to_plantuml(machine_.diagram()));
+  EXPECT_EQ(describe(Describe::Request{}.format), sml_ros2::to_mermaid(machine_.diagram()));
   EXPECT_EQ(describe(Describe::Request::MERMAID), sml_ros2::to_mermaid(machine_.diagram()));
+  EXPECT_EQ(describe(Describe::Request::PLANTUML), sml_ros2::to_plantuml(machine_.diagram()));
   EXPECT_EQ(describe(99), "");
 }
 }  // namespace

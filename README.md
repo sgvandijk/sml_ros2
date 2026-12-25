@@ -187,7 +187,7 @@ The node logs every transition. The door closes after 5 seconds:
 Finally, ask the node for a diagram of its state machine:
 
 ```sh
-ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine "{format: 1}"
+ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine
 ```
 
 ```mermaid
@@ -729,15 +729,15 @@ It offers:
   - the last handled event.
 - The topic `~/diagram` holds the transition table as data, for tools
   that draw it themselves.
-- The service `~/describe` returns the table as a PlantUML or Mermaid
+- The service `~/describe` returns the table as a Mermaid or PlantUML
   diagram:
 
     ```sh
     ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine "{format: 1}"
     ```
 
-    The format is `PLANTUML` (0, the default) or `MERMAID` (1), which
-    GitHub shows as a diagram.
+    The format is `MERMAID` (0, the default), which GitHub shows as a
+    diagram, or `PLANTUML` (1).
 
 Both topics are latched: late joiners get the current states and the
 diagram, and recordings hold both.
