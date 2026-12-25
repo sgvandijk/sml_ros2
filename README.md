@@ -6,25 +6,7 @@ Lightweight C++ state machines for ROS 2: define your node's states
 and transitions in a few readable lines, and sml_ros2 connects them to
 topics, services and actions.
 
-This is a door that opens and closes with a button, and closes itself
-after a while:
-
-```c++
-*state<Closed> + event<ButtonPressed> / call<&Ports::move_door, true>  = state<Open>,
- state<Open>   + event<ButtonPressed> / call<&Ports::move_door, false> = state<Closed>,
- state<Open>   + event<AutoClose>     / call<&Ports::move_door, false> = state<Closed>
-```
-
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Closed
-  Closed --> Open : ButtonPressed / move_door(true)
-  Open --> Closed : ButtonPressed / move_door(false)
-  Open --> Closed : AutoClose / move_door(false)
-```
-
-The [quick start](#quick-start) turns it into a complete node.
+![A robot on patrol: its state machine moves from driving to its charger, charging, and back](doc/patrol.gif)
 
 ## Features
 
@@ -68,7 +50,9 @@ the examples need it, and it is not released there.
 
 ### Write a node
 
-This is the whole door node, in a package called `door`:
+This node controls a door that opens and closes with a button, and
+closes itself after a while. This is all of it, in a package called
+`door`:
 
 ```c++
 #include <chrono>
@@ -199,6 +183,22 @@ The node logs every transition. The door closes after 5 seconds:
 [door]: [Door][transition] Closed -> Open
 [door]: [Door][transition] Open -> Closed
 ```
+
+Finally, ask the node for a diagram of its state machine:
+
+```sh
+ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine "{format: 1}"
+```
+
+```mermaid
+stateDiagram-v2
+[*] --> Closed
+Closed --> Open : ButtonPressed / move_door(true)
+Open --> Closed : ButtonPressed / move_door(false)
+Open --> Closed : AutoClose / move_door(false)
+```
+
+This is the Mermaid diagram that the service returned.
 
 ## Examples
 
