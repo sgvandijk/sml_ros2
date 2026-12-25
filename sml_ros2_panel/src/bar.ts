@@ -52,7 +52,9 @@ export class Bar {
     this.element.append(this.#name, this.#picker, views, this.#followLabel);
   }
 
-  update({ view, follow }: Settings, machines: string[], shown: string): void {
+  // `machines` are those that can be shown now, which may not include `shown`
+  update({ view, follow }: Settings, available: string[], shown: string): void {
+    const machines = [...new Set([...available, shown])].filter(Boolean).sort();
     if (machines.join() !== this.#machines.join()) {
       this.#machines = machines;
       this.#picker.replaceChildren(...machines.map((name) => new Option(name)));

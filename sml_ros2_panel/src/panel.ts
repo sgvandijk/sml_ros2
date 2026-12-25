@@ -35,6 +35,8 @@ class Panel {
   #resizes: ResizeObserver;
 
   #machines: MachineTopics[] = [];
+  // Namespace of the machine to show, and its topics while they exist
+  #wanted?: string;
   #shown?: MachineTopics;
   #graph?: Graph;
   #entries?: StateEntry[];
@@ -115,8 +117,10 @@ class Panel {
 
   // Follows the settings and the available topics
   #select(): void {
-    const { machine } = this.#settings;
-    const selected = this.#machines.find(({ name }) => name === machine) ?? this.#machines[0];
+    // Stays with the machine it shows: others may come and go, and it may be
+    // back itself after its node restarts
+    this.#wanted = this.#settings.machine ?? this.#wanted ?? this.#machines[0]?.name;
+    const selected = this.#machines.find(({ name }) => name === this.#wanted);
     if (selected?.name !== this.#shown?.name) {
       this.#shown = selected;
       this.#graph = undefined;
@@ -124,7 +128,7 @@ class Panel {
       this.#overview = undefined;
       const topics = selected ? [selected.diagram, selected.status] : [];
       this.#context.subscribe(topics.map((topic) => ({ topic })));
-      this.#context.setDefaultPanelTitle(selected?.name);
+      this.#context.setDefaultPanelTitle(this.#wanted);
       this.#draw();
     }
     this.#updateBar();
@@ -184,7 +188,7 @@ class Panel {
 
   #updateBar(): void {
     const machines = this.#machines.map(({ name }) => name);
-    this.#bar.update(this.#settings, machines, this.#shown?.name ?? "");
+    this.#bar.update(this.#settings, machines, this.#wanted ?? "");
   }
 
   #draw(): void {
@@ -206,6 +210,9 @@ class Panel {
   }
 
   #notice(): string | undefined {
+    if (!this.#shown && this.#wanted) {
+      return `Waiting for ${this.#wanted}.${this.#machines.length > 0 ? " Choose another state machine at the top left." : ""}`;
+    }
     if (!this.#shown) {
       return "No state machine found. Call sml_ros2::enable_inspection in your node, and check that its ~/state and ~/diagram topics are recorded or forwarded.";
     }

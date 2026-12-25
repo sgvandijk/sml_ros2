@@ -24,11 +24,11 @@ class FakeApp {
   }
 
   // As the app does many times per second, also when nothing has changed
-  render(messages: [string, unknown][] = []): void {
-    const topics = [
-      { name: "/robot/state", schemaName: "sml_ros2_interfaces/msg/StateMachineStatus" },
-      { name: "/robot/diagram", schemaName: "sml_ros2_interfaces/msg/StateMachineDiagram" },
-    ];
+  render(messages: [string, unknown][] = [], machines = ["/robot"]): void {
+    const topics = machines.flatMap((name) => [
+      { name: `${name}/state`, schemaName: "sml_ros2_interfaces/msg/StateMachineStatus" },
+      { name: `${name}/diagram`, schemaName: "sml_ros2_interfaces/msg/StateMachineDiagram" },
+    ]);
     const currentFrame = messages.map(([topic, message]) => ({ topic, message }));
     this.onRender?.({ topics, currentFrame } as unknown as RenderState, () => {});
   }
@@ -119,4 +119,46 @@ test.each([
 
   expect(app.saveState).toHaveBeenLastCalledWith(expect.objectContaining({ animation: value }));
   expect(vi.mocked(Element.prototype.animate).mock.calls.length > 0).toBe(animated);
+});
+
+test("stays with the machine it shows when others appear", () => {
+  const app = new FakeApp();
+  app.render([["/robot/diagram", diagram]]);
+
+  app.render([], ["/arm", "/robot"]);
+
+  expect(app.setDefaultPanelTitle).toHaveBeenLastCalledWith("/robot");
+  expect(app.subscribe).toHaveBeenCalledTimes(1);
+});
+
+test("waits for its machine when that goes away, and shows it again once it is back", () => {
+  const app = new FakeApp();
+  const messages: [string, unknown][] = [
+    ["/robot/diagram", diagram],
+    ["/robot/state", status],
+  ];
+  app.render(messages);
+
+  app.render([], ["/arm"]);
+  const whileAway = app.panelElement.textContent;
+  app.render();
+  app.render(messages);
+
+  expect(whileAway).toContain("Waiting for /robot");
+  expect(app.panelElement.querySelectorAll("[data-card]")).toHaveLength(2);
+});
+
+test("lets the user choose another machine, also when the chosen one is away", () => {
+  const app = new FakeApp();
+  app.render();
+  app.render([], ["/arm"]);
+  const picker = app.panelElement.querySelector("select");
+  const offered = !picker!.hidden;
+
+  picker!.value = "/arm";
+  picker!.dispatchEvent(new Event("change"));
+
+  expect(offered).toBe(true);
+  expect(app.setDefaultPanelTitle).toHaveBeenLastCalledWith("/arm");
+  expect(app.saveState).toHaveBeenLastCalledWith(expect.objectContaining({ machine: "/arm" }));
 });

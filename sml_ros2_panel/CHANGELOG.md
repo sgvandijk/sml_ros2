@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stay with the machine that is shown when others appear or its node restarts
 - Fix clicks on the view buttons that got lost
 - Let the next state grow into place and the last one shrink, in the direction the machine goes
 - Add a setting for the duration of the animation, with 0 to turn it off

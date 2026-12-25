@@ -42,7 +42,15 @@ The panel works in Lichtblick 1.32 and in Foxglove.
 
 Call `sml_ros2::enable_inspection(machine_, *this)` in your node. The
 panel finds the machine by itself. With several machines, choose one at
-the top left.
+the top left. To see more than one, add the panel once for each.
+
+The panel stays with its machine when others appear, and picks it up
+again after its node restarts. While the node is stopped, a live
+connection keeps showing the last state: the bridge does not tell that
+the node is gone.
+
+If a node has several machines, pass each a name as the last argument of
+`enable_inspection`.
 
 - **Live:** run `ros2 launch foxglove_bridge foxglove_bridge_launch.xml`
   and connect to `ws://localhost:8765`.
