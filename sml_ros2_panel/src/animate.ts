@@ -1,53 +1,96 @@
-// Replaces a focus drawing, moving each state from where it was before. A
-// neighbour that becomes active thereby moves into place as a card.
+import { findOrigins, keyOf, type Kind, type Shape } from "./moves";
 
-const KINDS = ["data-card", "data-source", "data-target"] as const;
-type Kind = (typeof KINDS)[number];
-
-// Where a state may come from, in order of preference
-const ORIGINS: Record<Kind, Kind[]> = {
-  "data-card": ["data-card", "data-target", "data-source"],
-  "data-source": ["data-source", "data-card"],
-  "data-target": ["data-target"],
-};
-
-const OPTIONS = { duration: 500, easing: "cubic-bezier(.3,.7,.2,1)" };
-
-export function replaceAnimated(svg: SVGSVGElement, content: string): void {
-  const before = positions(svg);
+// Replaces a focus drawing, and moves every state from where it was before in
+// the given number of seconds, or at once if that is 0
+export function replaceAnimated(svg: SVGSVGElement, content: string, seconds: number): void {
+  const before = shapesIn(svg);
+  const oldLines = new Set(linesIn(svg).map(({ key }) => key));
   svg.innerHTML = content;
-  if (before.size === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (seconds === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
     return;
   }
-  for (const kind of KINDS) {
-    for (const element of svg.querySelectorAll(`[${kind}]`)) {
-      const state = element.getAttribute(kind);
-      const origin = ORIGINS[kind].map((from) => before.get(`${from} ${state}`)).find(Boolean);
-      if (origin) {
-        const { x, y } = positionOf(element);
-        const start = `translate(${origin.x - x}px, ${origin.y - y}px)`;
-        element.animate([{ transform: start }, { transform: "none" }], OPTIONS);
-      } else {
-        element.animate([{ opacity: 0 }, { opacity: 1 }], OPTIONS);
-      }
+  const after = shapesIn(svg);
+  const origins = findOrigins(before, after);
+  for (const shape of after) {
+    const origin = before.find((old) => keyOf(old) === origins.get(shape));
+    if (origin) {
+      move(shape, origin, seconds);
+    } else {
+      appear(shape.element, seconds);
     }
   }
-  for (const line of svg.querySelectorAll(".line")) {
-    line.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], OPTIONS);
+  for (const { element, key } of linesIn(svg)) {
+    if (!oldLines.has(key)) {
+      appear(element, seconds);
+    }
   }
 }
 
-function positions(svg: SVGSVGElement): Map<string, { x: number; y: number }> {
-  return new Map(
-    KINDS.flatMap((kind) =>
-      [...svg.querySelectorAll(`[${kind}]`)].map(
-        (element) => [`${kind} ${element.getAttribute(kind)}`, positionOf(element)] as const,
-      ),
-    ),
+type Outline = { x: number; y: number; width: number; height: number };
+type DrawnShape = Shape & { element: Element; box: Outline; name: { x: number; y: number } };
+
+function shapesIn(svg: SVGSVGElement): DrawnShape[] {
+  const kinds: Kind[] = ["card", "source", "target"];
+  return kinds.flatMap((kind) =>
+    [...svg.querySelectorAll(`[data-${kind}]`)].map((element) => {
+      const read = (part: string, attribute: string) =>
+        Number(element.querySelector(part)?.getAttribute(attribute));
+      return {
+        kind,
+        state: element.getAttribute(`data-${kind}`) ?? "",
+        of: element.getAttribute("data-of") ?? undefined,
+        element,
+        box: {
+          x: read(".box", "x"),
+          y: read(".box", "y"),
+          width: read(".box", "width"),
+          height: read(".box", "height"),
+        },
+        name: { x: read(".name", "x"), y: read(".name", "y") },
+      };
+    }),
   );
 }
 
-function positionOf(element: Element): { x: number; y: number } {
-  const box = element.querySelector(".box");
-  return { x: Number(box?.getAttribute("x")), y: Number(box?.getAttribute("y")) };
+function linesIn(svg: SVGSVGElement): { element: Element; key: string }[] {
+  return [...svg.querySelectorAll(".line")].map((element) => ({
+    element,
+    key: `${element.getAttribute("data-of")} ${element.getAttribute("d")}`,
+  }));
+}
+
+// For what only makes sense once everything has moved into place
+function appear(element: Element, seconds: number): void {
+  const [duration, delay] = [seconds * 350, seconds * 900];
+  element.animate([{ opacity: 0 }, { opacity: 1 }], { duration, delay, fill: "backwards" });
+}
+
+// The outline and header change size while the name travels along
+function move(shape: DrawnShape, origin: DrawnShape, seconds: number): void {
+  const { kind, element, box, name } = shape;
+  const options = { duration: seconds * 1000, easing: "cubic-bezier(.4,0,.2,1)" };
+  const moved = JSON.stringify([box, name]) !== JSON.stringify([origin.box, origin.name]);
+  if (!moved && kind === origin.kind) {
+    return;
+  }
+  const outline = ({ x, y, width, height }: Outline) => ({
+    x: `${x}px`,
+    y: `${y}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  });
+  for (const child of element.children) {
+    if (child.classList.contains("box")) {
+      child.animate([outline(origin.box), outline(box)], options);
+    } else if (child.classList.contains("header")) {
+      const scale = origin.box.width / box.width;
+      const start = `translate(${origin.box.x - box.x * scale}px, ${origin.box.y - box.y}px) scaleX(${scale})`;
+      child.animate([{ transform: start }, { transform: "none" }], options);
+    } else if (child.classList.contains("name")) {
+      const start = `translate(${origin.name.x - name.x}px, ${origin.name.y - name.y}px)`;
+      child.animate([{ transform: start }, { transform: "none" }], options);
+    } else {
+      appear(child, seconds);
+    }
+  }
 }

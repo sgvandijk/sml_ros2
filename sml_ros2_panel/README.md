@@ -9,8 +9,11 @@ live or from a recording.
 - **Focus** shows the active states, how each was entered and how long
   ago, and where it can go next. A narrow panel lists the neighbouring
   states in the rows instead of drawing them.
-- **Whole machine** shows every state. **Follow** zooms in and moves
-  along with the machine.
+- **Whole machine** shows every state. **Follow the active state** zooms
+  in and moves along with the machine.
+
+The panel's settings hold the duration of the animation. Set it to 0 to
+turn animation off.
 
 Green states are active. Orange shows how they were entered. In the
 whole machine, transitions that several states share are named in blue
@@ -33,8 +36,7 @@ file from the [releases](https://github.com/sgvandijk/sml_ros2/releases)
 and drag it into the app. Every CI run also has it, as the artifact
 `sml_ros2_panel`.
 
-The panel is tested in Lichtblick 1.32. It only uses functions that
-Foxglove offers too, but has not been tried there yet.
+The panel works in Lichtblick 1.32 and in Foxglove.
 
 ## Use
 

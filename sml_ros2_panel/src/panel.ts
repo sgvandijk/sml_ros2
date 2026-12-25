@@ -1,6 +1,7 @@
 import type { Immutable, PanelExtensionContext, RenderState } from "@foxglove/extension";
 
 import { replaceAnimated } from "./animate";
+import { Bar, type Settings } from "./bar";
 import { drawFocus, type Drawing } from "./focus";
 import { buildGraph, type Graph } from "./graph";
 import {
@@ -16,19 +17,14 @@ import { drawOverview } from "./overview";
 import { STYLE } from "./style";
 import { formatDuration, secondsBetween } from "./time";
 
-type Settings = {
-  // Namespace of the machine to show; the first one found if unset
-  machine?: string;
-  view: "focus" | "overview";
-  follow: boolean;
-};
-
 export function initPanel(context: PanelExtensionContext): () => void {
   const panel = new Panel(context);
   return () => {
     panel.close();
   };
 }
+
+const DEFAULT_ANIMATION = 0.6;
 
 // A focus drawing is scaled down to this at most, before the neighbours go
 const SMALLEST_SCALE = 0.75;
@@ -46,21 +42,23 @@ class Panel {
   #overview?: Drawing;
 
   #root = document.createElement("div");
-  #bar = document.createElement("div");
+  #bar: Bar;
   #view = document.createElement("div");
   #svg?: SVGSVGElement;
 
   constructor(context: PanelExtensionContext) {
     this.#context = context;
     const saved = context.initialState as Partial<Settings> | undefined;
-    this.#settings = { view: "focus", follow: false, ...saved };
+    this.#settings = { view: "focus", follow: false, animation: DEFAULT_ANIMATION, ...saved };
 
     const style = document.createElement("style");
     style.textContent = STYLE;
     this.#root.className = "sml";
-    this.#bar.className = "bar";
     this.#view.className = "view";
-    this.#root.append(style, this.#bar, this.#view);
+    this.#bar = new Bar((settings) => {
+      this.#change(settings);
+    });
+    this.#root.append(style, this.#bar.element, this.#view);
     context.panelElement.append(this.#root);
 
     this.#resizes = new ResizeObserver(() => {
@@ -77,7 +75,8 @@ class Panel {
     context.watch("didSeek");
     context.watch("currentTime");
     context.watch("colorScheme");
-    this.#drawBar();
+    this.#updateBar();
+    this.#updateSettingsEditor();
     this.#draw();
   }
 
@@ -128,7 +127,7 @@ class Panel {
       this.#context.setDefaultPanelTitle(selected?.name);
       this.#draw();
     }
-    this.#drawBar();
+    this.#updateBar();
   }
 
   #setDiagram(diagram: StateMachineDiagram): void {
@@ -147,50 +146,45 @@ class Panel {
       });
   }
 
-  #save(settings: Partial<Settings>): void {
+  #change(settings: Partial<Settings>): void {
     this.#settings = { ...this.#settings, ...settings };
     this.#context.saveState(this.#settings);
-    this.#drawBar();
+    this.#updateSettingsEditor();
+    this.#select();
+    this.#draw();
   }
 
-  #drawBar(): void {
-    const { view, follow } = this.#settings;
-    const button = (text: string, pressed: boolean, settings: Partial<Settings>) => {
-      const element = document.createElement("button");
-      element.type = "button";
-      element.textContent = text;
-      element.setAttribute("aria-pressed", `${pressed}`);
-      element.onclick = () => {
-        this.#save(settings);
-        this.#draw();
-      };
-      return element;
-    };
-    this.#bar.replaceChildren(
-      this.#machinePicker(),
-      ...(view === "overview" ? [button("Follow", follow, { follow: !follow })] : []),
-      button("Focus", view === "focus", { view: "focus" }),
-      button("Whole machine", view === "overview", { view: "overview" }),
-    );
+  // The settings the app shows in its sidebar
+  #updateSettingsEditor(): void {
+    this.#context.updatePanelSettingsEditor({
+      actionHandler: (action) => {
+        if (action.action === "update" && action.payload.path.at(-1) === "duration") {
+          // Empty when the field is cleared
+          const value = action.payload.value as number | undefined;
+          this.#change({ animation: Math.max(0, value ?? DEFAULT_ANIMATION) });
+        }
+      },
+      nodes: {
+        animation: {
+          label: "Animation",
+          fields: {
+            duration: {
+              label: "Duration (s)",
+              help: "How long states take to move after a transition. 0 turns animation off.",
+              input: "number",
+              min: 0,
+              step: 0.1,
+              value: this.#settings.animation,
+            },
+          },
+        },
+      },
+    });
   }
 
-  #machinePicker(): HTMLElement {
-    if (this.#machines.length < 2) {
-      const name = document.createElement("span");
-      name.textContent = this.#shown?.name ?? "";
-      name.className = "machine";
-      return name;
-    }
-    const picker = document.createElement("select");
-    picker.className = "machine";
-    picker.setAttribute("aria-label", "State machine");
-    picker.append(...this.#machines.map(({ name }) => new Option(name)));
-    picker.value = this.#shown?.name ?? "";
-    picker.onchange = () => {
-      this.#save({ machine: picker.value });
-      this.#select();
-    };
-    return picker;
+  #updateBar(): void {
+    const machines = this.#machines.map(({ name }) => name);
+    this.#bar.update(this.#settings, machines, this.#shown?.name ?? "");
   }
 
   #draw(): void {
@@ -239,10 +233,17 @@ class Panel {
     const kind = fits ? "neighbours" : "rows";
     if (this.#svg?.dataset["kind"] === kind) {
       if (this.#svg.dataset["entries"] !== JSON.stringify(entries)) {
-        replaceAnimated(this.#svg, drawing.svg);
+        replaceAnimated(this.#svg, drawing.svg, this.#settings.animation);
       }
     } else {
       this.#svg = this.#createSvg(kind, drawing);
+      if (!fits) {
+        const hint = document.createElement("p");
+        hint.className = "hint";
+        hint.textContent =
+          "Make this panel wider to see the neighbouring states around each state.";
+        this.#view.append(hint);
+      }
     }
     this.#svg.dataset["entries"] = JSON.stringify(entries);
     const scale = Math.min(1, this.#view.clientWidth / drawing.width);
@@ -296,7 +297,7 @@ class Panel {
       this.#view.scrollTo({
         left: at("x") + at("width") / 2 - this.#view.clientWidth / 2,
         top: at("y") + at("height") / 2 - this.#view.clientHeight / 2,
-        behavior: "smooth",
+        behavior: this.#settings.animation > 0 ? "smooth" : "auto",
       });
     }
   }

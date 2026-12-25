@@ -157,12 +157,15 @@ class FocusLayout {
     }
     const { y } = card;
     const width = this.#sourceWidth;
-    this.#boxes.push(`<g class="neighbour" data-source="${escape(entry.source)}">
+    this.#boxes
+      .push(`<g class="neighbour" data-source="${escape(entry.source)}" data-of="${escape(state.path)}">
       <rect class="box" x="${x}" y="${y}" width="${width}" height="38" rx="6"/>
       <text class="name" x="${x + 9}" y="${y + 16}">${escape(nameOf(entry.source))}</text>
       <g class="entered"><text x="${x + 9}" y="${y + 31}"><tspan class="lead">${escape(entry.event)}</tspan></text></g>
     </g>`);
-    this.#lines.push(`<path class="line entered" d="M${x + width} ${y + 13}H${card.x - 1}"/>`);
+    this.#lines.push(
+      `<path class="line entered" data-of="${escape(state.path)}" d="M${x + width} ${y + 13}H${card.x - 1}"/>`,
+    );
   }
 
   #drawTargets(state: State, card: Box): void {
@@ -172,7 +175,8 @@ class FocusLayout {
     const yOf = (target: string) =>
       card.y + this.#targetsTop(state) + targets.indexOf(target) * TARGET_STEP;
     for (const target of targets) {
-      this.#boxes.push(`<g class="neighbour" data-target="${escape(target)}">
+      this.#boxes
+        .push(`<g class="neighbour" data-target="${escape(target)}" data-of="${escape(state.path)}">
         <rect class="box" x="${x}" y="${yOf(target)}" width="${this.#targetWidth}" height="24" rx="6"/>
         <text class="name" x="${x + 9}" y="${yOf(target) + 16}">${escape(nameOf(target))}</text>
       </g>`);
@@ -184,7 +188,7 @@ class FocusLayout {
       const turn =
         right + 8 + ((state.outgoing.length - 1 - i) * (TARGET_GAP - 20)) / state.outgoing.length;
       this.#lines.push(
-        `<path class="line" data-transition="${id}" d="M${right} ${from}H${turn}V${to}H${x - 1}"/>`,
+        `<path class="line" data-of="${escape(state.path)}" data-transition="${id}" d="M${right} ${from}H${turn}V${to}H${x - 1}"/>`,
       );
     });
   }

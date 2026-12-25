@@ -12,7 +12,13 @@ export const STYLE = `
 .sml .bar button, .sml .bar select { font: inherit; color: inherit; background: var(--card);
   border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 .sml .bar button[aria-pressed="true"] { background: var(--active-header); border-color: var(--active); }
-.sml .bar .machine { font-weight: 600; margin-right: auto; }
+.sml .bar .machine { font-weight: 600; margin-right: 6px; }
+.sml .bar [role="group"] { display: flex; }
+.sml .bar [role="group"] button { border-radius: 4px 0 0 4px; }
+.sml .bar [role="group"] button + button { border-radius: 0 4px 4px 0; margin-left: -1px; }
+.sml .bar label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.sml [hidden] { display: none !important; }
+.sml .hint { margin: 4px 12px 12px; color: var(--muted); }
 .sml .view { flex: 1; min-height: 0; overflow: auto; }
 .sml .notice { padding: 16px; max-width: 60ch; line-height: 1.5; color: var(--muted); }
 .sml svg { display: block; font: 11px "DejaVu Sans Mono", Menlo, Consolas, monospace; }
