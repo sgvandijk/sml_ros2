@@ -2,10 +2,11 @@
 Changelog for package sml_ros2
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.2.0 (2026-12-25)
+------------------
 * Let ``enable_inspection`` take a name, for nodes with several machines
 * Describe machines in Mermaid by default
+* Contributors: Sander van Dijk
 
 0.1.0 (2026-12-25)
 ------------------

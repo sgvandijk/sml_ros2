@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-25)
 
 - Stay with the machine that is shown when others appear or its node restarts
 - Fix clicks on the view buttons that got lost
