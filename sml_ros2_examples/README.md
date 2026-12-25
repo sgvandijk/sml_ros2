@@ -33,7 +33,22 @@ methods, so the diagrams show their names; [recovery](#recovery) compares this w
 Limits the robot's speed by how close the nearest obstacle is. It cruises while the path is
 clear, slows down when an obstacle is near, and stops when one is close.
 
-![speed_limiter state machine](doc/speed_limiter.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Clear
+Clear : Clear
+Clear : entry / LimitToCruiseSpeed
+Slow : Slow
+Slow : entry / LimitToSlowSpeed
+Stopped : Stopped
+Stopped : entry / Stop
+Clear --> Slow : ObstacleNear
+Clear --> Stopped : ObstacleClose
+Slow --> Clear : PathClear
+Slow --> Stopped : ObstacleClose
+Stopped --> Slow : ObstacleNear
+Stopped --> Clear : PathClear
+```
 
 - **Subscription with a mapper.** A `sensor_msgs/Range` on `range` goes through `classify`, which
   returns a `std::variant` of `PathClear`, `ObstacleNear` or `ObstacleClose`.
@@ -55,7 +70,21 @@ Parameters: `near_distance` (2.0 m), `close_distance` (0.5 m), `cruise_speed` (1
 Decides whether the robot's autonomy stack may drive. An operator switches between manual,
 autonomous and paused through services.
 
-![drive_mode state machine](doc/drive_mode.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Manual
+Manual : Manual
+Manual : entry / DisableAutonomy
+Autonomous : Autonomous
+Autonomous : entry / EnableAutonomy
+Paused : Paused
+Paused : entry / DisableAutonomy
+Manual --> Autonomous : Engage
+Autonomous --> Paused : Pause
+Autonomous --> Manual : Disengage
+Paused --> Autonomous : Resume
+Paused --> Manual : Disengage
+```
 
 - **Services as events.** Four `std_srvs/Trigger` services each send one event, through
   `bind_service`.
@@ -72,7 +101,15 @@ autonomous and paused through services.
 Brings up the motors at startup by asking the motor driver to enable them, and retries until it
 succeeds.
 
-![motor_enabler state machine](doc/motor_enabler.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Enabling
+Enabling : Enabling
+Enabling : entry / RequestEnable
+Enabling --> Ready : MotorsEnabled
+Enabling --> Failed : EnableFailed
+Failed --> Enabling : Retry
+```
 
 - **Service trigger.** The port `request_enable` calls `motor_driver/enable` through a
   `ServiceTrigger`, with a timeout.
@@ -95,7 +132,21 @@ Parameters: `call_timeout` (1.0 s), `retry_delay` (2.0 s).
 Offers Nav2's `DockRobot` action. Docking succeeds once the charging contacts close, fails if that
 takes too long, and succeeds at once if the robot is already docked.
 
-![docking_server state machine](doc/docking_server.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Undocked
+Docking : Docking
+Docking : entry / StartApproach
+Docking : exit / StopApproach
+Docked : Docked
+Docked : DockRequested / ReportDocked
+Undocked --> Docking : DockRequested
+Undocked --> Docked : ChargingStarted
+Docking --> Docked : ChargingStarted / ReportDocked
+Docking --> Undocked : DockingTimedOut / ReportTimedOut
+Docking --> Undocked : CancelDocking / ReportCanceled
+Docked --> Undocked : ChargingStopped
+```
 
 - **Action server.** Goals and cancel requests on `dock_robot` become `DockRequested` and
   `CancelDocking`. The table accepts a cancel only while docking.
@@ -121,7 +172,16 @@ Parameters: `docking_timeout` (30.0 s).
 Sends the robot to its charger when the battery runs low, and back to work once it is full. If
 docking fails, the robot keeps working, and the next low reading tries again.
 
-![battery_manager state machine](doc/battery_manager.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Working
+Docking : Docking
+Docking : entry / SendToDock
+Working --> Docking : BatteryLow
+Docking --> Charging : DockingSucceeded
+Docking --> Working : DockingFailed
+Charging --> Working : BatteryFull
+```
 
 - **Action trigger.** The port `dock` sends a `DockRobot` goal with a deadline. Success becomes
   `DockingSucceeded`; any failure becomes `DockingFailed`, logged with its reason.
@@ -173,11 +233,35 @@ diagrams differ:
 
 With structs:
 
-![recovery state machine with structs](doc/recovery_structs.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Idle
+Navigating : Navigating
+Navigating : GoalReceived / (ResetRetries, Navigate)
+Idle --> Navigating : GoalReceived / (ResetRetries, Navigate)
+Navigating --> Idle : NavigationSucceeded
+Navigating --> Recovering : NavigationFailed [RetriesLeft && IsFirstFailure] / (UseRetry, ClearCostmap)
+Navigating --> Recovering : NavigationFailed [RetriesLeft && !IsFirstFailure] / (UseRetry, ClearCostmap)
+Navigating --> Idle : NavigationFailed [!RetriesLeft] / GiveUp
+Recovering --> Navigating : CostmapCleared / Navigate
+Recovering --> Navigating : GoalReceived / (ResetRetries, Navigate)
+```
 
 With lambdas:
 
-![recovery state machine with lambdas](doc/recovery_lambdas.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Idle
+Navigating : Navigating
+Navigating : GoalReceived / (action, action)
+Idle --> Navigating : GoalReceived / (action, action)
+Navigating --> Idle : NavigationSucceeded
+Navigating --> Recovering : NavigationFailed [guard && guard] / (action, action)
+Navigating --> Recovering : NavigationFailed [guard && !guard] / (action, action)
+Navigating --> Idle : NavigationFailed [!guard] / action
+Recovering --> Navigating : CostmapCleared / action
+Recovering --> Navigating : GoalReceived / (action, action)
+```
 
 - **Guards.** `RetriesLeft` and `IsFirstFailure` read a `Retries` counter that the machine owns as
   a dependency, and the actions `UseRetry` and `ResetRetries` change it.
@@ -222,7 +306,24 @@ Drives a route of waypoints on request. When the battery runs low on the way, th
 its charger, switches it on, and carries on to the waypoint it was heading for once the battery is
 full. It brings together everything the other examples show one at a time.
 
-![patrol state machine](doc/patrol.svg)
+```mermaid
+stateDiagram-v2
+[*] --> Idle
+state OnPatrol {
+  [*] --> Driving
+  Driving : Driving
+  Driving : NavigationSucceeded [MoreWaypoints] / NextWaypoint
+  Driving --> ToCharger : BatteryReading [IsLow] / navigate_to_charger
+  ToCharger --> Charging : NavigationSucceeded / enable_charger
+  Charging --> Driving : BatteryReading [IsFull] / ResumeRoute
+}
+Idle --> OnPatrol : PatrolRequested / StartRoute
+OnPatrol --> Idle : NavigationSucceeded [!MoreWaypoints] / report_done
+OnPatrol --> Idle : PatrolCanceled / (stop_navigating, report_canceled)
+OnPatrol --> Idle : NavigationFailed / report_failed(Navigation)
+OnPatrol --> Idle : ChargerFailed / report_failed(Charging)
+OnPatrol --> Idle : ChargingTimedOut / report_failed(Charging)
+```
 
 - **Offered and called actions together.** Goals on `patrol`, a Nav2 `FollowWaypoints` action,
   start a patrol; the node drives each leg through `navigate_to_pose`. Reaching the last waypoint,
