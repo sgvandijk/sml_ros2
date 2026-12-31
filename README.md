@@ -588,8 +588,7 @@ bind them to state machine events.
 4. `bind_timer(machine, node, period)`
 
     Creates a timer on the given node that sends a `Tick` event to the
-    state machine every period. It follows the node's clock, so also
-    simulated time.
+    state machine every period.
 
 A mapper can return:
 - an event
@@ -707,7 +706,12 @@ machine_.timeout<Docking, DockingTimedOut>(30s);
 Durations are `std::chrono::duration<double>` in seconds, so both
 `500ms` and a parameter such as
 `std::chrono::duration<double>{declare_parameter("timeout", 30.0)}`
-work. Timers follow the node's clock, so also simulated time.
+work.
+
+Everything that takes time, such as these timers and the deadlines of
+triggers, follows simulated time if the node has `use_sim_time` set.
+Otherwise it runs on a steady clock, so corrections of the system clock
+don't affect it.
 
 ### Introspection
 

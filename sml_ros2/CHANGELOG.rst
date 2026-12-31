@@ -2,6 +2,11 @@
 Changelog for package sml_ros2
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Run timers and timeouts on a steady clock unless the node uses simulated time
+* Contributors: Sander van Dijk
+
 0.2.0 (2026-12-25)
 ------------------
 * Let ``enable_inspection`` take a name, for nodes with several machines

@@ -28,6 +28,7 @@
 #include "rclcpp/subscription.hpp"
 #include "rclcpp/subscription_options.hpp"
 #include "rclcpp/timer.hpp"
+#include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/machine.hpp"
 
@@ -171,17 +172,15 @@ void bind_service(
                rclcpp::ServicesQoS(), machine.callback_group()));
 }
 
-// Sends Tick every period of the node's clock, so it follows simulated time
+// Sends Tick every period, in simulated time if the node uses that
 template <class Machine, class Node>
 void bind_timer(Machine & machine, Node & node, std::chrono::duration<double> period)
 {
   detail::MachineAccess::own(
-    machine, node.create_timer(
-               period,
-               [ref = detail::MachineAccess::ref(machine)] {
+    machine, detail::Timers{node, machine.callback_group()}.every(
+               period, [ref = detail::MachineAccess::ref(machine)] {
                  ref.use([](Machine & m) { m.process_event(Tick{}); });
-               },
-               machine.callback_group()));
+               }));
 }
 
 namespace detail

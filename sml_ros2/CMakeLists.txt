@@ -47,6 +47,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_inputs test/test_inputs.cpp)
   target_link_libraries(test_inputs sml_ros2 ${std_msgs_TARGETS} ${std_srvs_TARGETS})
 
+  find_package(rosgraph_msgs REQUIRED)
+  ament_add_gtest(test_timers test/test_timers.cpp)
+  target_link_libraries(test_timers sml_ros2 ${rosgraph_msgs_TARGETS})
+
   ament_add_gtest(test_machine test/test_machine.cpp)
   target_link_libraries(test_machine sml_ros2)
 

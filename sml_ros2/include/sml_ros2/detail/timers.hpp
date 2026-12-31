@@ -38,17 +38,17 @@ public:
   Timers(Node & node, rclcpp::CallbackGroup::SharedPtr group)
   : node_base_{node.get_node_base_interface()},
     node_timers_{node.get_node_timers_interface()},
-    clock_{node.get_clock()},
+    node_clock_{node.get_clock()},
     group_{std::move(group)}
   {
   }
 
-  // Every `period` of the node's clock, so it follows simulated time
+  // Every `period`, in simulated time if the node uses that
   rclcpp::TimerBase::SharedPtr every(
     std::chrono::duration<double> period, std::function<void()> fn) const
   {
     return rclcpp::create_timer(
-      node_base_, node_timers_, clock_, to_ros(period), std::move(fn), group_);
+      node_base_, node_timers_, clock(), to_ros(period), std::move(fn), group_);
   }
 
   // Every `period` of wall time, for checks that must go on while simulated
@@ -60,11 +60,11 @@ public:
       node_base_, node_timers_, steady_clock_, to_ros(period), std::move(fn), group_);
   }
 
-  // Once, after `delay` of the node's clock
+  // Once, after `delay`, in simulated time if the node uses that
   rclcpp::TimerBase::SharedPtr after(
     std::chrono::duration<double> delay, std::function<void()> fn) const
   {
-    return once(clock_, delay, std::move(fn));
+    return once(clock(), delay, std::move(fn));
   }
 
   // Once, as soon as the executor gets to it
@@ -74,6 +74,15 @@ public:
   }
 
 private:
+  // Without simulated time the node's clock is the system clock. A correction
+  // of that would make timers fire early or late, so those get a steady clock.
+  rclcpp::Clock::SharedPtr clock() const
+  {
+    auto const is_simulated =
+      node_clock_->get_clock_type() == RCL_ROS_TIME && node_clock_->ros_time_is_active();
+    return is_simulated ? node_clock_ : steady_clock_;
+  }
+
   rclcpp::TimerBase::SharedPtr once(
     rclcpp::Clock::SharedPtr clock, std::chrono::duration<double> delay,
     std::function<void()> fn) const
@@ -94,7 +103,7 @@ private:
 
   rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node_base_;
   rclcpp::node_interfaces::NodeTimersInterface::SharedPtr node_timers_;
-  rclcpp::Clock::SharedPtr clock_;
+  rclcpp::Clock::SharedPtr node_clock_;
   rclcpp::Clock::SharedPtr steady_clock_ = std::make_shared<rclcpp::Clock>(RCL_STEADY_TIME);
   rclcpp::CallbackGroup::SharedPtr group_;
 };
