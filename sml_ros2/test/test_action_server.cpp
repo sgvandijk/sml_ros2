@@ -196,6 +196,37 @@ TEST_F(ActionServerTest, PublishesFeedbackForTheActiveGoal)
   EXPECT_EQ(outcome->feedback_lengths, (std::vector<std::size_t>{2}));
 }
 
+// An entry action reports progress before the goal is handed over
+TEST_F(ActionServerTest, FeedbackFromWhileAGoalIsAcceptedArrivesBeforeLaterFeedback)
+{
+  machine_.react = [this](std::any const &) {
+    server_.publish_feedback(Fibonacci::Feedback{}.set__sequence({0}));
+  };
+
+  auto const outcome = send_goal(3);
+  server_.publish_feedback(Fibonacci::Feedback{}.set__sequence({0, 1}));
+  spin_until([outcome] { return outcome->feedback_lengths.size() == 2; });
+
+  EXPECT_EQ(outcome->feedback_lengths, (std::vector<std::size_t>{1, 2}));
+}
+
+TEST_F(ActionServerTest, FeedbackForARejectedGoalDoesNotReachTheNextOne)
+{
+  machine_.accepts = false;
+  machine_.react = [this](std::any const &) {
+    server_.publish_feedback(Fibonacci::Feedback{}.set__sequence({0}));
+  };
+  send_goal(3);
+  machine_.accepts = true;
+  machine_.react = nullptr;
+
+  auto const outcome = send_goal(3);
+  server_.publish_feedback(Fibonacci::Feedback{}.set__sequence({0, 1}));
+  spin_until([outcome] { return !outcome->feedback_lengths.empty(); });
+
+  EXPECT_EQ(outcome->feedback_lengths, (std::vector<std::size_t>{2}));
+}
+
 // As when a node is stopped with Ctrl+C
 TEST(ActionServerShutdown, CanBeDestroyedWithAnActiveGoal)
 {

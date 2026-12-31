@@ -67,10 +67,18 @@ public:
     return once(clock(), delay, std::move(fn));
   }
 
+  // Once, after `delay` of wall time, for waits that must end while simulated
+  // time stands still
+  rclcpp::TimerBase::SharedPtr after_steady(
+    std::chrono::duration<double> delay, std::function<void()> fn) const
+  {
+    return once(steady_clock_, delay, std::move(fn));
+  }
+
   // Once, as soon as the executor gets to it
   rclcpp::TimerBase::SharedPtr soon(std::function<void()> fn) const
   {
-    return once(steady_clock_, std::chrono::duration<double>{0}, std::move(fn));
+    return after_steady(std::chrono::duration<double>{0}, std::move(fn));
   }
 
 private:

@@ -15,12 +15,14 @@
 #ifndef SML_ROS2__ACTION_SERVER_HPP_
 #define SML_ROS2__ACTION_SERVER_HPP_
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "rclcpp/logger.hpp"
 #include "rclcpp/logging.hpp"
@@ -148,7 +150,9 @@ public:
     return core->has_goal();
   }
 
-  // Dropped while no goal is active
+  // Dropped while no goal is active. Feedback for a goal that is still being
+  // accepted is sent shortly after. If the goal ends before that, the client
+  // may not get it.
   void publish_feedback(Feedback feedback)
   {
     if (auto const core = core_.lock()) {
@@ -193,6 +197,7 @@ private:
       auto const lock = std::lock_guard{mutex};
       if (!accepted) {
         state = State::Idle;
+        early_feedback.clear();
         return rclcpp_action::GoalResponse::REJECT;
       }
       return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
@@ -204,6 +209,16 @@ private:
       goal_handle = std::move(handle);
       if (state == State::Accepting) {
         state = State::Active;
+      }
+      if (!early_feedback.empty()) {
+        // Clients drop feedback for a goal until they know it was accepted
+        auto const head_start = std::chrono::milliseconds{50};
+        feedback_timer = timers.after_steady(head_start, [weak = this->weak_from_this()] {
+          if (auto const self = weak.lock()) {
+            auto const lock = std::lock_guard{self->mutex};
+            self->send_early_feedback();
+          }
+        });
       }
     }
 
@@ -224,11 +239,25 @@ private:
     void publish_feedback(Feedback feedback)
     {
       auto const lock = std::lock_guard{mutex};
-      if (state == State::Active) {
+      if (state == State::Accepting || (state == State::Active && !early_feedback.empty())) {
+        early_feedback.push_back(std::move(feedback));
+      } else if (state == State::Active) {
         goal_handle->publish_feedback(std::make_shared<Feedback>(std::move(feedback)));
       } else {
         RCLCPP_DEBUG(logger, "Dropped feedback: no active goal");
       }
+    }
+
+    // The caller holds the mutex
+    void send_early_feedback()
+    {
+      if (!goal_handle) {
+        return;
+      }
+      for (auto & feedback : early_feedback) {
+        goal_handle->publish_feedback(std::make_shared<Feedback>(std::move(feedback)));
+      }
+      early_feedback.clear();
     }
 
     // Applied from the executor: the goal's handle may not have been handed
@@ -256,6 +285,7 @@ private:
       if (id != goal_id || !goal_handle) {
         return;
       }
+      send_early_feedback();
       auto const message = std::make_shared<Result>(result);
       if (outcome == &GoalHandle::canceled && !goal_handle->is_canceling()) {
         RCLCPP_WARN(logger, "Aborting the goal instead: no cancel request was accepted");
@@ -284,6 +314,10 @@ private:
     std::uint64_t goal_id = 0;
     State state = State::Idle;
     std::shared_ptr<GoalHandle> goal_handle;
+    // Published while the goal was being accepted, and what came after it
+    // until that is sent
+    std::vector<Feedback> early_feedback;
+    rclcpp::TimerBase::SharedPtr feedback_timer;
     rclcpp::TimerBase::SharedPtr end_timer;
     // Last, so it is gone before the goal handle: one that is destroyed with
     // its goal still active reports that to the server, which throws once ROS
