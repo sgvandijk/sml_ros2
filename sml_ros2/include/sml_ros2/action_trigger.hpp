@@ -30,6 +30,7 @@
 #include "rclcpp_action/client.hpp"
 #include "rclcpp_action/create_client.hpp"
 #include "rclcpp_action/exceptions.hpp"
+#include "sml_ros2/detail/server_wait.hpp"
 #include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
@@ -160,9 +161,20 @@ public:
     core_ = core;
   }
 
+  // Lets later goals wait this long for a server to appear. By default they
+  // don't wait.
+  void set_server_timeout(std::chrono::duration<double> timeout)
+  {
+    if (auto const core = core_.lock()) {
+      auto const lock = std::lock_guard{core->mutex};
+      core->server_timeout = timeout;
+    }
+  }
+
   // Sends the goal, cancelling any goal still running. Without a server
-  // ready, it fails as Unavailable. With a deadline, the goal is cancelled and
-  // fails as TimedOut if no result arrives in time.
+  // ready, it fails as Unavailable, see set_server_timeout(). With a deadline,
+  // the goal is cancelled and fails as TimedOut if no result arrives in time.
+  // Waiting for the server counts towards that.
   void send(Goal goal, std::optional<std::chrono::duration<double>> deadline = std::nullopt)
   {
     if (auto const core = core_.lock()) {
@@ -207,17 +219,49 @@ private:
       auto const lock = std::lock_guard{mutex};
       abandon_current();
       auto const id = generation;
-      // Sent from the executor, as the caller is a table action, which must
-      // not process events itself
       auto const weak = this->weak_from_this();
-      if (!client->action_server_is_ready()) {
-        timer = timers.soon([weak, id] {
+      if (deadline) {
+        timer = timers.after(*deadline, [weak, id] {
+          if (auto const self = weak.lock()) {
+            self->time_out(id);
+          }
+        });
+      }
+      if (client->action_server_is_ready()) {
+        send_now(id, goal);
+        return;
+      }
+      // Fails from the executor, as the caller is a table action, which must
+      // not process events itself
+      phase = Phase::WaitingForServer;
+      wait_for_server.start(
+        timers, server_timeout,
+        [weak, id, goal = std::move(goal)] {
+          if (auto const self = weak.lock()) {
+            self->send_once_ready(id, goal);
+          }
+        },
+        [weak, id] {
           if (auto const self = weak.lock()) {
             self->fail(id, {ActionFailureReason::Unavailable, {}});
           }
         });
-        return;
+    }
+
+    void send_once_ready(std::uint64_t id, Goal const & goal)
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (id == generation && client->action_server_is_ready()) {
+        wait_for_server.stop();
+        send_now(id, goal);
       }
+    }
+
+    // The caller holds the mutex
+    void send_now(std::uint64_t id, Goal const & goal)
+    {
+      phase = Phase::Sent;
+      auto const weak = this->weak_from_this();
       auto options = typename Client::SendGoalOptions{};
       options.goal_response_callback = [weak, id](typename GoalHandle::SharedPtr handle) {
         if (auto const self = weak.lock()) {
@@ -238,13 +282,6 @@ private:
         }
       };
       client->async_send_goal(goal, options);
-      if (deadline) {
-        timer = timers.after(*deadline, [weak, id] {
-          if (auto const self = weak.lock()) {
-            self->time_out(id);
-          }
-        });
-      }
       watch = timers.every_steady(std::chrono::seconds{1}, [weak, id] {
         if (auto const self = weak.lock()) {
           self->check_server(id);
@@ -311,9 +348,12 @@ private:
 
     void time_out(std::uint64_t id)
     {
-      conclude(
-        id, [this] { abandon_current(); },
-        [this] { on_failure({ActionFailureReason::TimedOut, {}}); });
+      auto const reason = [this] {
+        auto const lock = std::lock_guard{mutex};
+        return phase == Phase::Sent ? ActionFailureReason::TimedOut
+                                    : ActionFailureReason::Unavailable;
+      }();
+      conclude(id, [this] { abandon_current(); }, [this, reason] { on_failure({reason, {}}); });
     }
 
     // Two misses in a row, so that a brief gap in discovery does not fail a
@@ -386,8 +426,10 @@ private:
     void end_current()
     {
       ++generation;
+      phase = Phase::None;
       goal_handle.reset();
       missed_checks = 0;
+      wait_for_server.stop();
       for (auto const & t : {timer, watch}) {
         if (t) {
           t->cancel();
@@ -404,6 +446,13 @@ private:
       }
     }
 
+    enum class Phase
+    {
+      None,
+      WaitingForServer,
+      Sent,
+    };
+
     detail::Timers timers;
     std::function<typename Client::SharedPtr()> make_client;
     typename Client::SharedPtr client;
@@ -413,7 +462,10 @@ private:
     std::function<void(std::function<void()>)> when_running;
 
     std::mutex mutex;
+    std::chrono::duration<double> server_timeout{0};
+    detail::ServerWait wait_for_server;
     std::uint64_t generation = 0;
+    Phase phase = Phase::None;
     typename GoalHandle::SharedPtr goal_handle;
     rclcpp::TimerBase::SharedPtr timer;
     rclcpp::TimerBase::SharedPtr watch;

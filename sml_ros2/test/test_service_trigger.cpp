@@ -142,6 +142,56 @@ TEST_F(ServiceTriggerTest, ReportsAMissingServerFromTheExecutorNotDuringTheCall)
   EXPECT_EQ(event.reason, sml_ros2::ServiceFailureReason::Unavailable);
 }
 
+TEST_F(ServiceTriggerTest, WaitsForAServerThatAppearsWithinTheServerTimeout)
+{
+  auto trigger = sml_ros2::ServiceTrigger<SetBool>{machine_, *node_, "power"};
+  trigger.set_server_timeout(5s);
+  trigger.call(request(true));
+  spin_for(50ms);
+
+  serve_immediately();
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  auto const & event =
+    std::any_cast<sml_ros2::ServiceResponse<SetBool> const &>(machine_.events.front());
+  EXPECT_EQ(event.response.message, "on");
+}
+
+TEST_F(ServiceTriggerTest, ReportsAServerThatDoesNotAppearInTimeAsUnavailable)
+{
+  auto trigger = sml_ros2::ServiceTrigger<SetBool>{machine_, *node_, "power"};
+
+  trigger.set_server_timeout(50ms);
+  trigger.call(request(true));
+  spin_until([this] { return machine_.events.size() == 1; });
+  trigger.set_server_timeout(1h);
+  trigger.call(request(true), 50ms);
+  spin_until([this] { return machine_.events.size() == 2; });
+
+  ASSERT_EQ(machine_.events.size(), 2U);
+  for (auto const & event : machine_.events) {
+    EXPECT_EQ(
+      std::any_cast<sml_ros2::ServiceFailed<SetBool> const &>(event).reason,
+      sml_ros2::ServiceFailureReason::Unavailable);
+  }
+}
+
+TEST_F(ServiceTriggerTest, CancelEndsTheWaitForAServer)
+{
+  auto trigger = sml_ros2::ServiceTrigger<SetBool>{machine_, *node_, "power"};
+  trigger.set_server_timeout(5s);
+  trigger.call(request(true));
+
+  trigger.cancel();
+  serve_on_demand();
+  spin_until([&trigger] { return trigger.is_ready(); });
+  spin_for(200ms);
+
+  EXPECT_TRUE(pending_.empty());
+  EXPECT_TRUE(machine_.events.empty());
+}
+
 TEST_F(ServiceTriggerTest, ReportsATimeoutWhenNoResponseArrivesInTime)
 {
   serve_on_demand();

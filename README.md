@@ -658,6 +658,9 @@ void dock() override { dock_.send(goal, 60s); }
 - A new call or goal replaces the previous one, whose late results are
   dropped. A replaced goal, and one past its deadline, is canceled on
   the server. `cancel()` stops the current one without an event.
+- Without a server, a call or goal fails at once. Let it wait for one
+  with `set_server_timeout(10s)`, for instance because nodes start at
+  the same time. The wait counts towards the call's own timeout.
 - An unavailable server is reported through the executor, never from
   inside the output call, so an action in the transition table never
   re-enters the machine.

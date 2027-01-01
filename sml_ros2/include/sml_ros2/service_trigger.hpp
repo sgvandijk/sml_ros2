@@ -27,6 +27,7 @@
 #include "rclcpp/client.hpp"
 #include "rclcpp/qos.hpp"
 #include "rclcpp/timer.hpp"
+#include "sml_ros2/detail/server_wait.hpp"
 #include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/inputs.hpp"
@@ -123,9 +124,20 @@ public:
     core_ = core;
   }
 
+  // Lets later calls wait this long for a server to appear. By default they
+  // don't wait.
+  void set_server_timeout(std::chrono::duration<double> timeout)
+  {
+    if (auto const core = core_.lock()) {
+      auto const lock = std::lock_guard{core->mutex};
+      core->server_timeout = timeout;
+    }
+  }
+
   // Sends the request, replacing any call still in flight. Without a server
-  // ready, it fails as Unavailable. With a timeout, it fails as TimedOut if no
-  // response arrives in time.
+  // ready, it fails as Unavailable, see set_server_timeout(). With a timeout,
+  // it fails as TimedOut if no response arrives in time. Waiting for the
+  // server counts towards that.
   void call(Request request, std::optional<std::chrono::duration<double>> timeout = std::nullopt)
   {
     if (auto const core = core_.lock()) {
@@ -163,16 +175,46 @@ private:
       auto const lock = std::lock_guard{mutex};
       forget_current();
       auto const id = generation;
-      // Sent from the executor, as the caller is a table action, which must
+      auto const weak = this->weak_from_this();
+      if (timeout) {
+        timer = timers.after(*timeout, [weak, id] {
+          if (auto const self = weak.lock()) {
+            self->time_out(id);
+          }
+        });
+      }
+      if (client->service_is_ready()) {
+        send(id, std::move(request));
+        return;
+      }
+      // Fails from the executor, as the caller is a table action, which must
       // not process events itself
-      if (!client->service_is_ready()) {
-        timer = timers.soon([weak = this->weak_from_this(), id] {
+      wait_for_server.start(
+        timers, server_timeout,
+        [weak, id, request = std::move(request)] {
+          if (auto const self = weak.lock()) {
+            self->send_once_ready(id, request);
+          }
+        },
+        [weak, id] {
           if (auto const self = weak.lock()) {
             self->fail(id, ServiceFailureReason::Unavailable);
           }
         });
-        return;
+    }
+
+    void send_once_ready(std::uint64_t id, Request const & request)
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (id == generation && client->service_is_ready()) {
+        wait_for_server.stop();
+        send(id, request);
       }
+    }
+
+    // The caller holds the mutex
+    void send(std::uint64_t id, Request request)
+    {
       pending_request = client
                           ->async_send_request(
                             std::make_shared<Request>(std::move(request)),
@@ -183,13 +225,15 @@ private:
                               }
                             })
                           .request_id;
-      if (timeout) {
-        timer = timers.after(*timeout, [weak = this->weak_from_this(), id] {
-          if (auto const self = weak.lock()) {
-            self->fail(id, ServiceFailureReason::TimedOut);
-          }
-        });
-      }
+    }
+
+    void time_out(std::uint64_t id)
+    {
+      auto const was_sent = [this] {
+        auto const lock = std::lock_guard{mutex};
+        return pending_request.has_value();
+      }();
+      fail(id, was_sent ? ServiceFailureReason::TimedOut : ServiceFailureReason::Unavailable);
     }
 
     void cancel()
@@ -243,6 +287,7 @@ private:
         client->remove_pending_request(*pending_request);
         pending_request.reset();
       }
+      wait_for_server.stop();
       if (timer) {
         timer->cancel();
       }
@@ -256,6 +301,8 @@ private:
 
     std::mutex mutex;
     std::uint64_t generation = 0;
+    std::chrono::duration<double> server_timeout{0};
+    detail::ServerWait wait_for_server;
     std::optional<std::int64_t> pending_request;
     rclcpp::TimerBase::SharedPtr timer;
   };

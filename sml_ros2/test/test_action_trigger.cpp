@@ -43,6 +43,11 @@ std::shared_ptr<Fibonacci::Result> result(std::vector<int> sequence)
   return std::make_shared<Fibonacci::Result>(Fibonacci::Result{}.set__sequence(sequence));
 }
 
+sml_ros2::ActionFailureReason failure_reason(std::any const & event)
+{
+  return std::any_cast<sml_ros2::ActionFailed<Fibonacci> const &>(event).reason;
+}
+
 class ActionTriggerTest : public test_support::RosTest
 {
 protected:
@@ -284,6 +289,38 @@ TEST_F(ActionTriggerTest, CancelCancelsTheGoalWithoutAnEvent)
 
   EXPECT_EQ(cancel_requests_, 1);
   EXPECT_TRUE(machine_.events.empty());
+}
+
+TEST_F(ActionTriggerTest, WaitsForAServerThatAppearsWithinTheServerTimeout)
+{
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  trigger.set_server_timeout(5s);
+  trigger.send(goal(3));
+  spin_for(50ms);
+
+  serve();
+  spin_until([this] { return goals_.size() == 1; });
+
+  ASSERT_EQ(goals_.size(), 1U);
+  EXPECT_EQ(goals_[0]->get_goal()->order, 3);
+  EXPECT_TRUE(machine_.events.empty());
+}
+
+TEST_F(ActionTriggerTest, ReportsAServerThatDoesNotAppearInTimeAsUnavailable)
+{
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+
+  trigger.set_server_timeout(50ms);
+  trigger.send(goal(3));
+  spin_until([this] { return machine_.events.size() == 1; });
+  trigger.set_server_timeout(1h);
+  trigger.send(goal(3), 50ms);
+  spin_until([this] { return machine_.events.size() == 2; });
+
+  ASSERT_EQ(machine_.events.size(), 2U);
+  for (auto const & event : machine_.events) {
+    EXPECT_EQ(failure_reason(event), sml_ros2::ActionFailureReason::Unavailable);
+  }
 }
 
 TEST_F(ActionTriggerTest, SendsWhatTheBuilderMapsOutcomesAndFeedbackTo)
