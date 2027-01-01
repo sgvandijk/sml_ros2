@@ -47,7 +47,8 @@ struct Outcome
   std::optional<rclcpp_action::ResultCode> code;
   std::vector<int> sequence;
   std::vector<std::size_t> feedback_lengths;
-  Client::GoalHandle::SharedPtr handle;
+  // Weak, as the handle holds callbacks that hold this
+  Client::GoalHandle::WeakPtr handle;
 };
 
 class ActionServerTest : public test_support::RosTest
@@ -175,7 +176,7 @@ TEST_F(ActionServerTest, CanceledEndsAGoalWhoseCancelRequestTheMachineAccepted)
     }
   };
 
-  client_->async_cancel_goal(outcome->handle);
+  client_->async_cancel_goal(outcome->handle.lock());
   spin_until([outcome] { return outcome->code.has_value(); });
 
   EXPECT_EQ(outcome->code, rclcpp_action::ResultCode::CANCELED);
@@ -188,7 +189,7 @@ TEST_F(ActionServerTest, RejectsACancelRequestWhoseEventCausesNoTransition)
   auto response = std::optional<int8_t>{};
 
   client_->async_cancel_goal(
-    outcome->handle,
+    outcome->handle.lock(),
     [&response](Client::CancelResponse::SharedPtr cancel) { response = cancel->return_code; });
   spin_until([&response] { return response.has_value(); });
 

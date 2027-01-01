@@ -1,0 +1,4 @@
+# The ROS libraries are built without the sanitizer, so it does not see them
+# release a shared_ptr. Deleting the object then looks like a race with its
+# last use. The address sanitizer finds objects that are used after that.
+race:operator delete

@@ -7,13 +7,17 @@ on:
 
 jobs:
   build-and-test:
-    name: ${{ matrix.distro }}
+    name: ${{ matrix.distro }}${{ matrix.sanitizer && format(', {0} sanitizer', matrix.sanitizer) }}
     runs-on: ubuntu-latest
-    container: ros:${{ matrix.distro }}-ros-base
+    container:
+      image: ros:${{ matrix.distro }}-ros-base
+      # Lets setarch turn off address randomization, see the sanitizer tests
+      options: ${{ matrix.sanitizer && '--security-opt seccomp=unconfined' || '' }}
     strategy:
       fail-fast: false
       matrix:
         distro: [jazzy, lyrical, rolling]
+        sanitizer: [""]
         include:
           # Jazzy's clang-format 18 formats the code differently, so
           # formatting is checked with clang-format 21 only
@@ -22,6 +26,12 @@ jobs:
           # Nav2 is not released for Rolling, and the examples use its messages
           - distro: rolling
             nav2-from-source: true
+          - distro: jazzy
+            sanitizer: address
+            cxx-flags: -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
+          - distro: jazzy
+            sanitizer: thread
+            cxx-flags: -g -fsanitize=thread
     defaults:
       run:
         shell: bash
@@ -53,8 +63,19 @@ jobs:
       - name: Build
         run: |
           source /opt/ros/${{ matrix.distro }}/setup.bash
-          colcon build --event-handlers console_cohesion+
+          colcon build --event-handlers console_cohesion+ \
+            --cmake-args "-DCMAKE_CXX_FLAGS=${{ matrix.cxx-flags }}"
+      - name: Test with sanitizer
+        if: matrix.sanitizer
+        # The thread sanitizer can't start with the address randomization of
+        # the runner's kernel
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          export TSAN_OPTIONS="suppressions=$PWD/src/sml_ros2/.github/tsan.supp"
+          setarch -R colcon test --event-handlers console_cohesion+ --ctest-args -L gtest
+          colcon test-result --verbose
       - name: Test
+        if: ${{ !matrix.sanitizer }}
         run: |
           source /opt/ros/${{ matrix.distro }}/setup.bash
           colcon test --event-handlers console_cohesion+ --packages-skip nav2_common nav2_msgs \
