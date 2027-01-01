@@ -105,7 +105,8 @@ struct ActionEvents
 // warnings.
 //
 // Only the current goal produces events: a new goal or cancel() cancels the
-// earlier goal on the server and drops whatever it still sends.
+// earlier goal on the server and drops whatever it still sends. To hear when
+// the goal has really ended, use request_cancel() instead.
 //
 // A server that disappears while a goal is active would never send its
 // result. The trigger checks for the server every second while a goal is
@@ -187,6 +188,17 @@ public:
   {
     if (auto const core = core_.lock()) {
       core->cancel();
+    }
+  }
+
+  // Asks the server to cancel the current goal, which stays the current one.
+  // How it ends arrives as usual: as Canceled, or as another outcome if the
+  // goal ended first or the server refuses to cancel it. Without a goal, this
+  // does nothing and no event follows.
+  void request_cancel()
+  {
+    if (auto const core = core_.lock()) {
+      core->request_cancel();
     }
   }
 
@@ -295,6 +307,23 @@ private:
       abandon_current();
     }
 
+    void request_cancel()
+    {
+      auto const lock = std::lock_guard{mutex};
+      if (phase == Phase::WaitingForServer) {
+        wait_for_server.stop();
+        timer = timers.soon([weak = this->weak_from_this(), id = generation] {
+          if (auto const self = weak.lock()) {
+            self->fail(id, {ActionFailureReason::Canceled, {}});
+          }
+        });
+      } else if (goal_handle) {
+        cancel_on_server(goal_handle);
+      } else if (phase == Phase::Sent) {
+        cancel_once_accepted = true;
+      }
+    }
+
     void accept(std::uint64_t id, typename GoalHandle::SharedPtr handle)
     {
       {
@@ -308,6 +337,9 @@ private:
         }
         if (handle) {
           goal_handle = std::move(handle);
+          if (cancel_once_accepted) {
+            cancel_on_server(goal_handle);
+          }
           return;
         }
       }
@@ -428,6 +460,7 @@ private:
       ++generation;
       phase = Phase::None;
       goal_handle.reset();
+      cancel_once_accepted = false;
       missed_checks = 0;
       wait_for_server.stop();
       for (auto const & t : {timer, watch}) {
@@ -469,6 +502,7 @@ private:
     typename GoalHandle::SharedPtr goal_handle;
     rclcpp::TimerBase::SharedPtr timer;
     rclcpp::TimerBase::SharedPtr watch;
+    bool cancel_once_accepted = false;
     int missed_checks = 0;
   };
 

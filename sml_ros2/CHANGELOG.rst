@@ -7,6 +7,7 @@ Forthcoming
 * Run timers and timeouts on a steady clock unless the node uses simulated time
 * Send feedback published while a goal is being accepted, instead of dropping it
 * Let calls and goals wait for their server, with ``set_server_timeout``
+* Add ``ActionTrigger::request_cancel``, which reports how the goal ended
 * Publish on ``~/state_machine/state`` and ``~/state_machine/diagram`` by default, and serve ``~/state_machine/describe``. These were ``~/state``, ``~/diagram`` and ``~/describe``, which clashed with topics of nodes themselves.
 * Rename ``introspection.hpp`` to ``inspection.hpp`` and ``dump.hpp`` to ``diagram.hpp``
 * Leave the class name out of diagrams for methods of any abstract class, not only of one named ``Ports``

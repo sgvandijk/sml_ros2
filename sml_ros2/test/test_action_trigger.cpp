@@ -323,6 +323,77 @@ TEST_F(ActionTriggerTest, ReportsAServerThatDoesNotAppearInTimeAsUnavailable)
   }
 }
 
+TEST_F(ActionTriggerTest, RequestedCancelIsReportedOnceTheGoalHasEnded)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+  spin_for(50ms);
+
+  trigger.request_cancel();
+  spin_until([this] { return goals_[0]->is_canceling(); });
+  auto const events_while_canceling = machine_.events.size();
+  goals_[0]->canceled(result({0}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  EXPECT_EQ(events_while_canceling, 0U);
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_EQ(failure_reason(machine_.events[0]), sml_ros2::ActionFailureReason::Canceled);
+}
+
+TEST_F(ActionTriggerTest, RequestedCancelReachesAGoalThatIsNotAcceptedYet)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+
+  trigger.send(goal(3));
+  trigger.request_cancel();
+  spin_until([this] { return cancel_requests_ == 1; });
+  ASSERT_EQ(goals_.size(), 1U);
+  spin_until([this] { return goals_[0]->is_canceling(); });
+  goals_[0]->canceled(result({}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_EQ(failure_reason(machine_.events[0]), sml_ros2::ActionFailureReason::Canceled);
+}
+
+TEST_F(ActionTriggerTest, RequestedCancelEndsTheWaitForAServer)
+{
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  trigger.set_server_timeout(1h);
+  trigger.send(goal(3));
+
+  trigger.request_cancel();
+  auto const events_during_request = machine_.events.size();
+  spin_until([this] { return !machine_.events.empty(); });
+
+  EXPECT_EQ(events_during_request, 0U);
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_EQ(failure_reason(machine_.events[0]), sml_ros2::ActionFailureReason::Canceled);
+}
+
+TEST_F(ActionTriggerTest, AGoalThatSucceedsDespiteARequestedCancelIsReportedAsSucceeded)
+{
+  serve();
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  trigger.send(goal(3));
+  spin_until([this] { return goals_.size() == 1; });
+  spin_for(50ms);
+
+  trigger.request_cancel();
+  spin_until([this] { return goals_[0]->is_canceling(); });
+  goals_[0]->succeed(result({0, 1, 1}));
+  spin_until([this] { return !machine_.events.empty(); });
+
+  ASSERT_EQ(machine_.events.size(), 1U);
+  EXPECT_NE(std::any_cast<sml_ros2::ActionSucceeded<Fibonacci>>(&machine_.events.front()), nullptr);
+}
+
 TEST_F(ActionTriggerTest, SendsWhatTheBuilderMapsOutcomesAndFeedbackTo)
 {
   struct Progress
