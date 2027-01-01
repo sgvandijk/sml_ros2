@@ -183,7 +183,9 @@ TEST_F(MachineTest, RemembersHowEachActiveStateWasEntered)
   EXPECT_EQ(moving[1].state, "Moving/Driving");
   EXPECT_EQ(moving[1].source, "");
   EXPECT_EQ(moving[1].event, "Go");
-  EXPECT_EQ(after_self_transition[1].since, moving[1].since);
+  EXPECT_EQ(after_self_transition[0].since, moving[0].since);
+  EXPECT_EQ(after_self_transition[1].source, "Moving/Driving");
+  EXPECT_EQ(after_self_transition[1].event, "Again");
 }
 
 TEST_F(MachineTest, StartRunsEnterHooksOfTheInitialState)
@@ -239,7 +241,7 @@ TEST_F(MachineTest, RunsEveryEnterHookOfAStateBeforeItsExitHooks)
   EXPECT_EQ(log_, (std::vector<std::string>{"enter Idle", "exit Idle"}));
 }
 
-TEST_F(MachineTest, SelfTransitionRunsNoHooks)
+TEST_F(MachineTest, SelfTransitionLeavesTheStateAndEntersItAgain)
 {
   machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });
   machine_.on_exit<Driving>([this] { log_.push_back("exit Driving"); });
@@ -250,7 +252,69 @@ TEST_F(MachineTest, SelfTransitionRunsNoHooks)
   auto const handled = machine_.process_event(Again{});
 
   EXPECT_TRUE(handled);
+  EXPECT_EQ(log_, (std::vector<std::string>{"exit Driving", "enter Driving"}));
+}
+
+TEST_F(MachineTest, SelfTransitionOfACompositeStateAlsoReentersTheStateInIt)
+{
+  machine_.on_exit<Moving>([this] { log_.push_back("exit Moving"); });
+  machine_.on_exit<Driving>([this] { log_.push_back("exit Driving"); });
+  machine_.on_enter<Moving>([this] { log_.push_back("enter Moving"); });
+  machine_.on_enter<Driving>([this] { log_.push_back("enter Driving"); });
+  machine_.start();
+  machine_.process_event(Go{});
+  log_.clear();
+
+  machine_.process_event(Restart{});
+
+  EXPECT_EQ(
+    log_,
+    (std::vector<std::string>{"exit Driving", "exit Moving", "enter Moving", "enter Driving"}));
+}
+
+TEST_F(MachineTest, InternalTransitionRunsNoHooks)
+{
+  machine_.on_enter<Idle>([this] { log_.push_back("enter Idle"); });
+  machine_.on_exit<Idle>([this] { log_.push_back("exit Idle"); });
+  machine_.start();
+  log_.clear();
+
+  auto const handled = machine_.process_event(Ping{});
+
+  EXPECT_TRUE(handled);
   EXPECT_TRUE(log_.empty());
+}
+
+// As for a watchdog: every message restarts the timeout
+TEST_F(MachineTest, SelfTransitionRestartsTheTimeoutOfItsStateOnly)
+{
+  machine_.timeout<Driving, Stop>(150ms);
+  machine_.start();
+  machine_.process_event(Go{});
+
+  for (auto i = 0; i < 6; ++i) {
+    spin_for(50ms);
+    machine_.process_event(Again{});
+  }
+  auto const kept_driving = machine_.is<Driving>();
+  spin_until([this] { return machine_.is<Idle>(); });
+
+  EXPECT_TRUE(kept_driving);
+  EXPECT_TRUE(machine_.is<Idle>());
+}
+
+TEST_F(MachineTest, SelfTransitionKeepsTheTimeoutOfTheCompositeStateAroundIt)
+{
+  machine_.timeout<Moving, Stop>(150ms);
+  machine_.start();
+  machine_.process_event(Go{});
+
+  for (auto i = 0; i < 6; ++i) {
+    spin_for(50ms);
+    machine_.process_event(Again{});
+  }
+
+  EXPECT_TRUE(machine_.is<Idle>());
 }
 
 TEST_F(MachineTest, WhileInRunsPeriodicallyOnlyWhileTheStateIsActive)

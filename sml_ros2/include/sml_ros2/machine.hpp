@@ -135,6 +135,26 @@ struct MachineAccess
 };
 }  // namespace detail
 
+namespace detail
+{
+// Also keeps the states that transitions left, which a look at the active
+// states cannot tell when they were entered again
+class TransitionLogger : public RclcppLogger
+{
+public:
+  using RclcppLogger::RclcppLogger;
+
+  template <class SM, class TSrcState, class TDstState>
+  void log_state_change(TSrcState const & src, TDstState const & dst)
+  {
+    RclcppLogger::log_state_change<SM>(src, dst);
+    left.emplace_back(typeid(typename SubMachine<typename TSrcState::type>::type));
+  }
+
+  std::vector<std::type_index> left;
+};
+}  // namespace detail
+
 // Runs a Boost.SML state machine inside a ROS 2 node.
 //
 // Owns every entity it creates or is bound to. Their callbacks reach the
@@ -225,6 +245,7 @@ public:
   {
     auto const lock = std::lock_guard{lifeline_->mutex};
     started_ = false;
+    reentered_states_.clear();
     for (auto & [state, timers] : state_timers_) {
       cancel(timers);
     }
@@ -257,6 +278,7 @@ public:
       RCLCPP_DEBUG(logger_, "Dropped %s: machine not started", detail::type_name<Event>().c_str());
       return false;
     }
+    sml_logger_.left.clear();
     auto const handled = [this, &event] {
       auto const in_transition = detail::ScopedFlag{in_transition_};
       return sm_->process_event(event);
@@ -283,7 +305,8 @@ public:
   }
 
   // Hooks see the states the machine settles in: a state entered and left
-  // within one process_event fires none, and neither does a self-transition.
+  // within one process_event fires none. A state that was left and entered
+  // again, as in a self-transition, fires its exit and then its enter hooks.
   template <class State>
   void on_enter(std::function<void()> fn)
   {
@@ -339,7 +362,7 @@ public:
   }
 
   // How each active state was entered, region by region and composite states
-  // before the states in them. Like hooks, they don't see self-transitions.
+  // before the states in them
   std::vector<StateEntry> entries() const
   {
     auto const lock = std::lock_guard{lifeline_->mutex};
@@ -363,8 +386,8 @@ public:
 private:
   friend detail::MachineAccess;
 
-  using Sm =
-    boost::sml::sm<Fsm, boost::sml::process_queue<std::queue>, boost::sml::logger<RclcppLogger>>;
+  using Sm = boost::sml::sm<
+    Fsm, boost::sml::process_queue<std::queue>, boost::sml::logger<detail::TransitionLogger>>;
 
   struct Hooks
   {
@@ -399,11 +422,15 @@ private:
     }
     auto const now = ids(active());
     auto const left = std::find_if(
-      hooked_states_.rbegin(), hooked_states_.rend(),
-      [&now](std::type_index id) { return !contains(now, id); });
+      hooked_states_.rbegin(), hooked_states_.rend(), [this, &now](std::type_index id) {
+        return !contains(now, id) || contains(reentered_states_, id);
+      });
     if (left != hooked_states_.rend()) {
       auto const state = *left;
       hooked_states_.erase(std::next(left).base());
+      reentered_states_.erase(
+        std::remove(reentered_states_.begin(), reentered_states_.end(), state),
+        reentered_states_.end());
       leave(state);
       return true;
     }
@@ -427,10 +454,21 @@ private:
   void record_entries(std::string const & event)
   {
     auto paths = std::vector<std::string>{};
+    auto reentered = std::vector<std::string>{};
     for (auto const & path : detail::active_paths(*sm_)) {
       paths.push_back(detail::join(path));
+      // With a state, the states in it are left and entered too
+      auto const first = std::find_if(path.begin(), path.end(), [this](auto const & state) {
+        return contains(sml_logger_.left, state.id);
+      });
+      for (auto state = first; state != path.end(); ++state) {
+        reentered.push_back(detail::join({path.begin(), std::next(state)}));
+        if (contains(hooked_states_, state->id) && !contains(reentered_states_, state->id)) {
+          reentered_states_.push_back(state->id);
+        }
+      }
     }
-    entries_ = detail::update_entries(entries_, paths, event, clock_->now());
+    entries_ = detail::update_entries(entries_, paths, reentered, event, clock_->now());
   }
 
   std::vector<detail::ActiveState> active() const
@@ -503,7 +541,7 @@ private:
   rclcpp::Clock::SharedPtr clock_;
   rclcpp::CallbackGroup::SharedPtr callback_group_;
   detail::Timers timers_;
-  RclcppLogger sml_logger_;
+  detail::TransitionLogger sml_logger_;
   std::tuple<Deps &...> deps_;
   std::optional<Sm> sm_;
 
@@ -514,6 +552,8 @@ private:
   std::unordered_map<std::type_index, Hooks> hooks_;
   // States whose enter hooks have run, and whose exit hooks have not
   std::vector<std::type_index> hooked_states_;
+  // Those of them that were left and entered again since
+  std::vector<std::type_index> reentered_states_;
   std::vector<std::function<void()>> on_states_changed_;
   std::vector<std::function<void()>> on_reset_;
   // Call outcomes waiting for start()

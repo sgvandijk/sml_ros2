@@ -704,6 +704,11 @@ Hooks attach node code to states from outside the transition
 table. They suit presentation, such as status lights; behaviour
 belongs in the table.
 
+A self-transition such as `state<Docking> + event<Retry> =
+state<Docking>` leaves the state and enters it again, so it runs the
+hooks and restarts timeouts. Without the target state, the machine
+stays in the state and they carry on.
+
 ```c++
 machine_.on_enter<Docking>([this] { docking_since_ = now(); });
 machine_.on_exit<Docking>([this] { /* ... */ });

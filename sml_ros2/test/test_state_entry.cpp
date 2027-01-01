@@ -42,9 +42,9 @@ std::vector<std::string> describe(std::vector<StateEntry> const & entries)
 
 TEST(StateEntry, KeepsTheCompositeStateWhenAStateInItChanges)
 {
-  auto const before = update_entries({}, {"Delivering/Loading"}, "Order", earlier);
+  auto const before = update_entries({}, {"Delivering/Loading"}, {}, "Order", earlier);
 
-  auto const after = update_entries(before, {"Delivering/ToCustomer"}, "Loaded", now);
+  auto const after = update_entries(before, {"Delivering/ToCustomer"}, {}, "Loaded", now);
 
   EXPECT_EQ(
     describe(after),
@@ -54,9 +54,9 @@ TEST(StateEntry, KeepsTheCompositeStateWhenAStateInItChanges)
 
 TEST(StateEntry, NamesTheCompositeStateAsTheSourceWhenItIsLeft)
 {
-  auto const before = update_entries({}, {"Delivering/ToCustomer", "Clear"}, "Order", earlier);
+  auto const before = update_entries({}, {"Delivering/ToCustomer", "Clear"}, {}, "Order", earlier);
 
-  auto const after = update_entries(before, {"Charging/ToDock", "Clear"}, "BatteryLow", now);
+  auto const after = update_entries(before, {"Charging/ToDock", "Clear"}, {}, "BatteryLow", now);
 
   EXPECT_EQ(
     describe(after), (std::vector<std::string>{
@@ -67,14 +67,27 @@ TEST(StateEntry, NamesTheCompositeStateAsTheSourceWhenItIsLeft)
 TEST(StateEntry, FindsTheSourceInTheSameRegionOfACompositeState)
 {
   auto const before =
-    update_entries({}, {"Patrolling/Driving", "Patrolling/LightsOff"}, "Go", earlier);
+    update_entries({}, {"Patrolling/Driving", "Patrolling/LightsOff"}, {}, "Go", earlier);
 
   auto const after =
-    update_entries(before, {"Patrolling/Driving", "Patrolling/LightsOn"}, "Dark", now);
+    update_entries(before, {"Patrolling/Driving", "Patrolling/LightsOn"}, {}, "Dark", now);
 
   EXPECT_EQ(
     describe(after), (std::vector<std::string>{
                        "Patrolling < , Go @ 1", "Patrolling/Driving < , Go @ 1",
                        "Patrolling/LightsOn < Patrolling/LightsOff, Dark @ 2"}));
+}
+
+TEST(StateEntry, RenewsACompositeStateThatWasEnteredAgainAndTheStatesInIt)
+{
+  auto const before = update_entries({}, {"Delivering/Loading", "Clear"}, {}, "Order", earlier);
+
+  auto const after = update_entries(
+    before, {"Delivering/Loading", "Clear"}, {"Delivering", "Delivering/Loading"}, "Order", now);
+
+  EXPECT_EQ(
+    describe(after), (std::vector<std::string>{
+                       "Delivering < Delivering, Order @ 2", "Delivering/Loading < , Order @ 2",
+                       "Clear < , Order @ 1"}));
 }
 }  // namespace

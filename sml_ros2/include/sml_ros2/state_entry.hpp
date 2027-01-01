@@ -29,7 +29,8 @@ namespace sml_ros2
 struct StateEntry
 {
   std::string state;
-  // The state the machine left for it. Empty for a state entered at the start,
+  // The state the machine left for it, or the state itself after a
+  // self-transition. Empty for a state entered at the start,
   // or as the initial state of a composite state.
   std::string source;
   // The event that led to it; empty at the start
@@ -40,10 +41,11 @@ struct StateEntry
 namespace detail
 {
 // The entries of the states that are active after `event`, given those from
-// before it. `paths` are the active innermost states, one per region.
+// before it. `paths` are the active innermost states, one per region, and
+// `reentered` the active states that were left on the way.
 inline std::vector<StateEntry> update_entries(
   std::vector<StateEntry> const & before, std::vector<std::string> const & paths,
-  std::string const & event, rclcpp::Time const & now)
+  std::vector<std::string> const & reentered, std::string const & event, rclcpp::Time const & now)
 {
   auto states = std::vector<std::string>{};
   for (auto const & path : paths) {
@@ -58,12 +60,19 @@ inline std::vector<StateEntry> update_entries(
     }
   }
 
+  auto const was_reentered = [&reentered](std::string const & state) {
+    return std::find(reentered.begin(), reentered.end(), state) != reentered.end();
+  };
   auto entries = std::vector<StateEntry>{};
   for (auto const & state : states) {
     auto const kept = std::find_if(
       before.begin(), before.end(), [&state](StateEntry const & e) { return e.state == state; });
-    if (kept != before.end()) {
+    if (kept != before.end() && !was_reentered(state)) {
       entries.push_back(*kept);
+      continue;
+    }
+    if (was_reentered(parent_of(state))) {
+      entries.push_back({state, "", event, now});
       continue;
     }
     // The state it replaced is the one that was active in the same region of

@@ -32,6 +32,9 @@ struct Stop
 struct Again
 {
 };
+struct Restart
+{
+};
 struct Ping
 {
 };
@@ -84,6 +87,7 @@ struct Fsm
       *state<Idle> + event<Go> = state<Moving>,
       state<Idle> + boost::sml::on_entry<boost::sml::_> / [](Context & ctx) { ++ctx.idle_entries; },
       state<Moving> + event<Stop> = state<Idle>,
+      state<Moving> + event<Restart> = state<Moving>,
       state<Idle> + event<Ping> / [](Context & ctx) { ++ctx.pings; },
       state<Idle> + event<sml_ros2::Tick> / [](Context & ctx) { ++ctx.ticks; }
     );
