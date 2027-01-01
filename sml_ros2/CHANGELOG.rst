@@ -2,8 +2,8 @@
 Changelog for package sml_ros2
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.3.0 (2027-01-01)
+------------------
 * Run timers and timeouts on a steady clock unless the node uses simulated time
 * Send feedback published while a goal is being accepted, instead of dropping it
 * Fix a node that froze when its machine reacted to a rejected goal by sending another one

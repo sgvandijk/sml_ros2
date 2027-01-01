@@ -2,6 +2,11 @@
 Changelog for package sml_ros2_interfaces
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.3.0 (2027-01-01)
+------------------
+* No changes
+* Contributors: Sander van Dijk
+
 0.2.0 (2026-12-25)
 ------------------
 * Make Mermaid the default format of the description service. This swaps the values of ``MERMAID`` and ``PLANTUML``.

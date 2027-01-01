@@ -2,8 +2,8 @@
 Changelog for package sml_ros2_examples
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.3.0 (2027-01-01)
+------------------
 * Follow the new default topics of ``enable_inspection``
 * Name the interface of a machine to its node ``Outputs`` instead of ``Ports``
 * Contributors: Sander van Dijk

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (2027-01-01)
+
+- No changes to the panel, except for the message it shows without a state machine
+
 ## 0.2.0 (2026-12-25)
 
 - Stay with the machine that is shown when others appear or its node restarts
