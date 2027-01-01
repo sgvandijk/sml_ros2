@@ -16,10 +16,10 @@
 #define SML_ROS2__ACTION_SERVER_HPP_
 
 #include <chrono>
-#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -86,8 +86,9 @@ struct ActionServerEvents
 // Offers an action whose goals and cancel requests become events. Output
 // implementations report progress and end the goal through it.
 //
-// One goal at a time: a goal is accepted when no other goal is active and its
-// event causes a transition. A cancel request is accepted when its event
+// One goal at a time: a goal is accepted when its event causes a transition. It
+// then replaces the active goal, if any, which is aborted. During that event,
+// the methods already act on the new goal. A cancel request is accepted when its event
 // causes a transition; the machine then ends the goal with canceled().
 //
 // The machine owns the server. A handle used after its machine is gone does
@@ -186,18 +187,21 @@ private:
     {
       {
         auto const lock = std::lock_guard{mutex};
-        if (state != State::Idle) {
-          return rclcpp_action::GoalResponse::REJECT;
-        }
+        send_result();
+        send_early_feedback();
         // Before the event, as the machine may end the goal while taking it
-        ++goal_id;
+        replaced_goal = std::move(goal_handle);
+        goal_handle.reset();
         state = State::Accepting;
       }
       auto const accepted = on_goal(goal);
       auto const lock = std::lock_guard{mutex};
       if (!accepted) {
-        state = State::Idle;
         early_feedback.clear();
+        ending.reset();
+        goal_handle = std::move(replaced_goal);
+        replaced_goal.reset();
+        state = goal_handle ? State::Active : State::Idle;
         return rclcpp_action::GoalResponse::REJECT;
       }
       return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
@@ -206,6 +210,11 @@ private:
     void handle_accepted(std::shared_ptr<GoalHandle> handle)
     {
       auto const lock = std::lock_guard{mutex};
+      if (replaced_goal) {
+        RCLCPP_INFO(logger, "Aborted the active goal: a new one replaced it");
+        replaced_goal->abort(std::make_shared<Result>());
+        replaced_goal.reset();
+      }
       goal_handle = std::move(handle);
       if (state == State::Accepting) {
         state = State::Active;
@@ -270,23 +279,25 @@ private:
         return;
       }
       state = State::Ending;
-      end_timer = timers.soon(
-        [weak = this->weak_from_this(), id = goal_id, result = std::move(result), outcome] {
-          if (auto const self = weak.lock()) {
-            self->send_result(id, result, outcome);
-          }
-        });
+      ending = Ending{std::make_shared<Result>(std::move(result)), outcome};
+      end_timer = timers.soon([weak = this->weak_from_this()] {
+        if (auto const self = weak.lock()) {
+          auto const lock = std::lock_guard{self->mutex};
+          self->send_result();
+        }
+      });
     }
 
-    void send_result(
-      std::uint64_t id, Result const & result, void (GoalHandle::*outcome)(std::shared_ptr<Result>))
+    // Of the goal that the machine has ended, if any. The caller holds the
+    // mutex.
+    void send_result()
     {
-      auto const lock = std::lock_guard{mutex};
-      if (id != goal_id || !goal_handle) {
+      if (!ending || !goal_handle) {
         return;
       }
       send_early_feedback();
-      auto const message = std::make_shared<Result>(result);
+      auto const [message, outcome] = *ending;
+      ending.reset();
       if (outcome == &GoalHandle::canceled && !goal_handle->is_canceling()) {
         RCLCPP_WARN(logger, "Aborting the goal instead: no cancel request was accepted");
         goal_handle->abort(message);
@@ -305,15 +316,23 @@ private:
       Ending,  // the machine ended the goal; its result is yet to be sent
     };
 
+    struct Ending
+    {
+      std::shared_ptr<Result> result;
+      void (GoalHandle::*outcome)(std::shared_ptr<Result>);
+    };
+
     detail::Timers timers;
     rclcpp::Logger logger;
     std::function<bool(Goal const &)> on_goal;
     std::function<bool()> on_cancel;
 
     mutable std::mutex mutex;
-    std::uint64_t goal_id = 0;
     State state = State::Idle;
     std::shared_ptr<GoalHandle> goal_handle;
+    // The active goal, while the machine is asked to take a new one
+    std::shared_ptr<GoalHandle> replaced_goal;
+    std::optional<Ending> ending;
     // Published while the goal was being accepted, and what came after it
     // until that is sent
     std::vector<Feedback> early_feedback;

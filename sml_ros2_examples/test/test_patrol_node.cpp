@@ -100,6 +100,19 @@ protected:
   std::shared_ptr<PatrolNode> node_;
 };
 
+TEST_F(PatrolNodeTest, KeepsItsRouteWhenItRefusesAnotherPatrol)
+{
+  ASSERT_TRUE(send_patrol({pose_at(1.0), pose_at(2.0)}));
+  expect_navigation_goals(1);
+
+  auto const accepted = send_patrol({pose_at(7.0), pose_at(8.0)});
+  navigation_.succeed(NavigateToPose::Result{});
+  expect_navigation_goals(2);
+
+  EXPECT_FALSE(accepted);
+  EXPECT_EQ(navigation_.goals().back().pose.pose.position.x, 2.0);
+}
+
 TEST_F(PatrolNodeTest, DrivesTheRouteAndSucceeds)
 {
   ASSERT_TRUE(send_patrol({pose_at(1.0), pose_at(2.0)}));

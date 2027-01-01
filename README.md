@@ -695,8 +695,13 @@ that uses the event's data.
 `GoalReceived<A>{goal}` events, and whose cancel requests become
 `CancelRequested<A>` events. Each is accepted only if its event causes
 a transition. Output methods report progress with `publish_feedback`,
-and end the goal with `succeed`, `abort` or `canceled`. It handles one
-goal at a time.
+and end the goal with `succeed`, `abort` or `canceled`.
+
+It handles one goal at a time. The table decides what happens to a new
+goal while one is active: if a transition takes it, it replaces the
+active goal, which is aborted. Otherwise the new goal is rejected. An
+`on_goal` mapper also runs for a goal that is then rejected, so leave
+anything that changes the node to the transition's action.
 
 ### State hooks
 

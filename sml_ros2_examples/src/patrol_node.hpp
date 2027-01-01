@@ -132,6 +132,9 @@ private:
         get_logger(), "Rejected a patrol: it needs waypoints, and no loops or start index");
       return std::nullopt;
     }
+    if (!machine_.is<Idle>()) {
+      return std::nullopt;
+    }
     waypoints_ = goal.poses;
     return PatrolRequested{waypoints_.size()};
   }

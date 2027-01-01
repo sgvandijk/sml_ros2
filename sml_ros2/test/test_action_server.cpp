@@ -110,14 +110,36 @@ TEST_F(ActionServerTest, RejectsAGoalWhoseEventCausesNoTransition)
   EXPECT_FALSE(server_.has_goal());
 }
 
-TEST_F(ActionServerTest, RejectsANewGoalWhileOneIsActive)
+TEST_F(ActionServerTest, KeepsTheActiveGoalWhenTheMachineRefusesANewOne)
 {
-  send_goal(3);
+  auto const first = send_goal(3);
+  machine_.accepts = false;
 
   auto const second = send_goal(4);
+  auto const had_goal = server_.has_goal();
+  server_.succeed(result({0, 1, 1}));
+  spin_until([first] { return first->code.has_value(); });
 
   EXPECT_EQ(second->accepted, false);
-  EXPECT_EQ(machine_.events.size(), 1U);
+  EXPECT_TRUE(had_goal);
+  EXPECT_EQ(first->code, rclcpp_action::ResultCode::SUCCEEDED);
+}
+
+TEST_F(ActionServerTest, AbortsTheActiveGoalWhenTheMachineTakesANewOne)
+{
+  auto const first = send_goal(3);
+
+  auto const second = send_goal(4);
+  spin_until([first] { return first->code.has_value(); });
+  auto const second_ended_early = second->code.has_value();
+  server_.succeed(result({0, 1, 1, 2}));
+  spin_until([second] { return second->code.has_value(); });
+
+  EXPECT_EQ(first->code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(second->accepted, true);
+  EXPECT_FALSE(second_ended_early);
+  EXPECT_EQ(second->code, rclcpp_action::ResultCode::SUCCEEDED);
+  EXPECT_EQ(second->sequence, (std::vector<int>{0, 1, 1, 2}));
 }
 
 TEST_F(ActionServerTest, SucceedSendsTheResultAndFreesTheServerForTheNextGoal)

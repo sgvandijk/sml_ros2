@@ -12,6 +12,7 @@ Forthcoming
 * Rename ``introspection.hpp`` to ``inspection.hpp`` and ``dump.hpp`` to ``diagram.hpp``
 * Leave the class name out of diagrams for methods of any abstract class, not only of one named ``Ports``
 * Run hooks and restart timeouts on a self-transition
+* Let the transition table decide about a goal that arrives while another is active. ``ActionServer`` aborts the active goal if it takes the new one, and rejected every new goal before.
 * Contributors: Sander van Dijk
 
 0.2.0 (2026-12-25)
