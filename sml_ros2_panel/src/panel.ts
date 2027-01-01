@@ -214,7 +214,7 @@ class Panel {
       return `Waiting for ${this.#wanted}.${this.#machines.length > 0 ? " Choose another state machine at the top left." : ""}`;
     }
     if (!this.#shown) {
-      return "No state machine found. Call sml_ros2::enable_inspection in your node, and check that its ~/state and ~/diagram topics are recorded or forwarded.";
+      return "No state machine found. Call sml_ros2::enable_inspection in your node, and check that its state and diagram topics are recorded or forwarded.";
     }
     if (!this.#graph) {
       return `Waiting for ${this.#shown.diagram}. It is published once, so a recording has to start with it.`;

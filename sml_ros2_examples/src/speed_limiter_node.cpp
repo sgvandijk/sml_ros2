@@ -17,7 +17,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/range.hpp"
 #include "sml_ros2/inputs.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_examples/speed_limiter.hpp"
 #include "std_msgs/msg/float64.hpp"

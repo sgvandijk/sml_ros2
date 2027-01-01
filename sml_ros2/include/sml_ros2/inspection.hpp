@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef SML_ROS2__INTROSPECTION_HPP_
-#define SML_ROS2__INTROSPECTION_HPP_
+#ifndef SML_ROS2__INSPECTION_HPP_
+#define SML_ROS2__INSPECTION_HPP_
 
 #include <cstdint>
 #include <memory>
@@ -38,19 +38,23 @@
 namespace sml_ros2
 {
 template <class Machine, class Node>
-void publish_status(Machine & machine, Node & node, std::string const & topic = "~/state");
+void publish_status(
+  Machine & machine, Node & node, std::string const & topic = "~/state_machine/state");
 template <class Machine, class Node>
-void publish_diagram(Machine & machine, Node & node, std::string const & topic = "~/diagram");
+void publish_diagram(
+  Machine & machine, Node & node, std::string const & topic = "~/state_machine/diagram");
 template <class Machine, class Node>
-void serve_description(Machine & machine, Node & node, std::string const & name = "~/describe");
+void serve_description(
+  Machine & machine, Node & node, std::string const & name = "~/state_machine/describe");
 
-// Makes the machine visible from outside: its active states on `~/state`, and
-// its diagram on `~/diagram` and through the service `~/describe`. A node with
-// several machines gives each a name, which puts them under `~/name/` instead.
+// Makes the machine visible from outside: its active states on
+// `~/state_machine/state`, and its diagram on `~/state_machine/diagram` and
+// through the service `~/state_machine/describe`. A node with several machines
+// gives each a name, which takes the place of `state_machine`.
 template <class Machine, class Node>
-void enable_inspection(Machine & machine, Node & node, std::string const & name = "")
+void enable_inspection(Machine & machine, Node & node, std::string const & name = "state_machine")
 {
-  auto const prefix = name.empty() ? "~/" : "~/" + name + "/";
+  auto const prefix = "~/" + name + "/";
   publish_status(machine, node, prefix + "state");
   publish_diagram(machine, node, prefix + "diagram");
   serve_description(machine, node, prefix + "describe");
@@ -150,4 +154,4 @@ void serve_description(Machine & machine, Node & node, std::string const & name)
 }
 }  // namespace sml_ros2
 
-#endif  // SML_ROS2__INTROSPECTION_HPP_
+#endif  // SML_ROS2__INSPECTION_HPP_

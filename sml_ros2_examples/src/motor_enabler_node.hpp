@@ -19,7 +19,7 @@
 #include <variant>
 
 #include "rclcpp/rclcpp.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2/service_trigger.hpp"
 #include "sml_ros2_examples/motor_enabler.hpp"

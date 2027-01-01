@@ -48,7 +48,7 @@
     "StateTransitions!states": {
       "paths": [
         {
-          "value": "/patrol/state.active_states[0]",
+          "value": "/patrol/state_machine/state.active_states[0]",
           "label": "State",
           "timestampMethod": "receiveTime"
         }

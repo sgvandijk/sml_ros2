@@ -62,7 +62,7 @@ closes itself after a while. This is all of it, in a package called
 #include "rclcpp/rclcpp.hpp"
 #include "sml_ros2/call.hpp"
 #include "sml_ros2/inputs.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
@@ -174,7 +174,7 @@ Press the button from another terminal, and look at the state:
 
 ```sh
 ros2 topic pub --once /button std_msgs/msg/Empty
-ros2 topic echo /door/state
+ros2 topic echo /door/state_machine/state
 ```
 
 The node logs every transition. The door closes after 5 seconds:
@@ -187,7 +187,7 @@ The node logs every transition. The door closes after 5 seconds:
 Finally, ask the node for a diagram of its state machine:
 
 ```sh
-ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine
+ros2 service call /door/state_machine/describe sml_ros2_interfaces/srv/DescribeStateMachine
 ```
 
 ```mermaid
@@ -713,7 +713,7 @@ triggers, follows simulated time if the node has `use_sim_time` set.
 Otherwise it runs on a steady clock, so corrections of the system clock
 don't affect it.
 
-### Introspection
+### Inspection
 
 Call `enable_inspection(machine, node)` to let tools look into the
 running machine, such as the [panel for Lichtblick and
@@ -723,7 +723,7 @@ Foxglove](sml_ros2_panel/README.md):
 
 It offers:
 
-- The topic `~/state` holds a
+- The topic `~/state_machine/state` holds a
   `sml_ros2_interfaces/msg/StateMachineStatus`, published whenever the
   active states change. It holds:
   - the active state of each region, such as `Operating/Navigating` for
@@ -731,13 +731,13 @@ It offers:
   - how each active state was entered: from which state, by which event
     and when;
   - the last handled event.
-- The topic `~/diagram` holds the transition table as data, for tools
-  that draw it themselves.
-- The service `~/describe` returns the table as a Mermaid or PlantUML
-  diagram:
+- The topic `~/state_machine/diagram` holds the transition table as
+  data, for tools that draw it themselves.
+- The service `~/state_machine/describe` returns the table as a Mermaid
+  or PlantUML diagram:
 
     ```sh
-    ros2 service call /door/describe sml_ros2_interfaces/srv/DescribeStateMachine "{format: 1}"
+    ros2 service call /door/state_machine/describe sml_ros2_interfaces/srv/DescribeStateMachine "{format: 1}"
     ```
 
     The format is `MERMAID` (0, the default), which GitHub shows as a
@@ -751,8 +751,9 @@ objects and methods used with `call` show their names. Combinations
 show as written, such as
 `[RetriesLeft && !IsFirstFailure] / (UseRetry, Navigate)`.
 
-If your node has several machines, give each a name. This puts the topics
-and service of `arm_` under `~/arm/`:
+If your node has several machines, give each a name to use instead of
+`state_machine`. This puts the topics and service of `arm_` under
+`~/arm/`:
 
 ```c++
 sml_ros2::enable_inspection(arm_, *this, "arm");

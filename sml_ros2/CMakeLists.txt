@@ -63,8 +63,8 @@ if(BUILD_TESTING)
   ament_add_gtest(test_state_entry test/test_state_entry.cpp)
   target_link_libraries(test_state_entry sml_ros2)
 
-  ament_add_gtest(test_introspection test/test_introspection.cpp)
-  target_link_libraries(test_introspection sml_ros2)
+  ament_add_gtest(test_inspection test/test_inspection.cpp)
+  target_link_libraries(test_inspection sml_ros2)
 
   ament_add_gtest(test_service_trigger test/test_service_trigger.cpp)
   target_link_libraries(test_service_trigger sml_ros2 ${std_srvs_TARGETS})

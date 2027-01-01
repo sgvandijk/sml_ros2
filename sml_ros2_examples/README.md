@@ -7,12 +7,13 @@ example has the same layout:
 - a node in `src/` that wires it to ROS and implements its ports;
 - tests in `test/` for the table, and for three of the nodes also for the wiring.
 
-Every node publishes its state on `~/state` and returns its diagram from `~/describe`:
+Every node publishes its state on `~/state_machine/state` and returns its diagram from
+`~/state_machine/describe`:
 
 ```sh
 ros2 run sml_ros2_examples speed_limiter
-ros2 topic echo /speed_limiter/state
-ros2 service call /speed_limiter/describe sml_ros2_interfaces/srv/DescribeStateMachine
+ros2 topic echo /speed_limiter/state_machine/state
+ros2 service call /speed_limiter/state_machine/describe sml_ros2_interfaces/srv/DescribeStateMachine
 ```
 
 The diagrams below come from that service. The guards and actions are named function objects or

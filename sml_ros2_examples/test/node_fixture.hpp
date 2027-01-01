@@ -29,7 +29,7 @@
 namespace test_support
 {
 // Runs a node under test next to a test node in one executor, and follows
-// the node's state through its `~/state` topic
+// the node's state through its `~/state_machine/state` topic
 class NodeTest : public ::testing::Test
 {
 protected:
@@ -45,7 +45,8 @@ protected:
   std::shared_ptr<Node> start(std::string const & name, rclcpp::NodeOptions const & options)
   {
     status_ = test_node_->create_subscription<Status>(
-      "/" + name + "/state", 10, [this](Status const & status) { last_status_ = status; });
+      "/" + name + "/state_machine/state", 10,
+      [this](Status const & status) { last_status_ = status; });
     auto const node = std::make_shared<Node>(options);
     executor_.add_node(node);
     return node;

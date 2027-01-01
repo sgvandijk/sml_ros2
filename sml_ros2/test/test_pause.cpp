@@ -25,7 +25,7 @@
 #include "sml_ros2/action_trigger.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/fake_servers.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2/service_trigger.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
@@ -191,7 +191,7 @@ TEST_F(PauseTest, ShowsThatTheMachineWasResetWhileTheNodeIsInactive)
   sml_ros2::enable_inspection(machine_, *caller_);
   auto last = std::optional<Status>{};
   auto const subscription = node_->create_subscription<Status>(
-    "caller/state", rclcpp::QoS{1}.transient_local(),
+    "caller/state_machine/state", rclcpp::QoS{1}.transient_local(),
     [&last](Status const & status) { last = status; });
   machine_.start();
   spin_until([&last] { return last && !last->active_states.empty(); });

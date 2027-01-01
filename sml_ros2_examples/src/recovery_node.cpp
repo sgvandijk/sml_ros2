@@ -21,7 +21,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sml_ros2/action_trigger.hpp"
 #include "sml_ros2/inputs.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2/service_trigger.hpp"
 #include "sml_ros2_examples/recovery.hpp"

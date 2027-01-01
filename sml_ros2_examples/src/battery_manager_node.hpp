@@ -23,7 +23,7 @@
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "sml_ros2/action_trigger.hpp"
 #include "sml_ros2/inputs.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_examples/battery_manager.hpp"
 

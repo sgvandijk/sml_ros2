@@ -54,8 +54,8 @@ If a node has several machines, pass each a name as the last argument of
 
 - **Live:** run `ros2 launch foxglove_bridge foxglove_bridge_launch.xml`
   and connect to `ws://localhost:8765`.
-- **From a recording:** record the topics `~/state` and `~/diagram` of
-  your node. Both are latched, so a recording that starts late still has
+- **From a recording:** record the topics `~/state_machine/state` and
+  `~/state_machine/diagram` of your node. Both are latched, so a recording that starts late still has
   the diagram and the current states.
 
 ## Develop

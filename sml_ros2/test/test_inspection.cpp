@@ -24,7 +24,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "ros_fixture.hpp"
 #include "sml_ros2/dump.hpp"
-#include "sml_ros2/introspection.hpp"
+#include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_diagram.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_status.hpp"
@@ -38,18 +38,19 @@ using Status = sml_ros2_interfaces::msg::StateMachineStatus;
 using Describe = sml_ros2_interfaces::srv::DescribeStateMachine;
 using Machine = sml_ros2::Machine<test_fsm::Fsm, test_fsm::Context>;
 
-class IntrospectionTest : public test_support::RosTest
+class InspectionTest : public test_support::RosTest
 {
 protected:
   test_fsm::Context context_;
   Machine machine_{*node_, context_};
 };
 
-TEST_F(IntrospectionTest, PublishesTheActiveStatesWhenTheyChange)
+TEST_F(InspectionTest, PublishesTheActiveStatesWhenTheyChange)
 {
   auto statuses = std::vector<Status>{};
   auto const subscription = node_->create_subscription<Status>(
-    "~/state", 10, [&statuses](Status const & status) { statuses.push_back(status); });
+    "~/state_machine/state", 10,
+    [&statuses](Status const & status) { statuses.push_back(status); });
   sml_ros2::enable_inspection(machine_, *node_);
   machine_.start();
   spin_until([&statuses] { return !statuses.empty(); });
@@ -63,14 +64,14 @@ TEST_F(IntrospectionTest, PublishesTheActiveStatesWhenTheyChange)
   EXPECT_EQ(statuses[1].last_event, "Go");
 }
 
-TEST_F(IntrospectionTest, ShowsTheCurrentStatesToLateJoiners)
+TEST_F(InspectionTest, ShowsTheCurrentStatesToLateJoiners)
 {
   machine_.start();
   sml_ros2::enable_inspection(machine_, *node_);
   auto statuses = std::vector<Status>{};
 
   auto const subscription = node_->create_subscription<Status>(
-    "~/state", rclcpp::QoS{1}.transient_local(),
+    "~/state_machine/state", rclcpp::QoS{1}.transient_local(),
     [&statuses](Status const & status) { statuses.push_back(status); });
   spin_until([&statuses] { return !statuses.empty(); });
 
@@ -78,12 +79,12 @@ TEST_F(IntrospectionTest, ShowsTheCurrentStatesToLateJoiners)
   EXPECT_EQ(statuses[0].active_states, (std::vector<std::string>{"Idle"}));
 }
 
-TEST_F(IntrospectionTest, ShowsOneActiveStatePerRegion)
+TEST_F(InspectionTest, ShowsOneActiveStatePerRegion)
 {
   auto robot = sml_ros2::Machine<test_fsm::Robot>{*node_};
   auto status = Status{};
   auto const subscription = node_->create_subscription<Status>(
-    "~/state", 10, [&status](Status const & received) { status = received; });
+    "~/state_machine/state", 10, [&status](Status const & received) { status = received; });
   sml_ros2::enable_inspection(robot, *node_);
   robot.start();
 
@@ -93,13 +94,13 @@ TEST_F(IntrospectionTest, ShowsOneActiveStatePerRegion)
   EXPECT_EQ(status.active_states, (std::vector<std::string>{"Moving/Driving", "BatteryOk"}));
 }
 
-TEST_F(IntrospectionTest, KeepsTheMachinesOfOneNodeApartByName)
+TEST_F(InspectionTest, KeepsTheMachinesOfOneNodeApartByName)
 {
   auto robot = sml_ros2::Machine<test_fsm::Robot>{*node_};
   auto fsm_status = Status{};
   auto robot_status = Status{};
   auto const fsm_subscription = node_->create_subscription<Status>(
-    "~/state", 10, [&fsm_status](Status const & received) { fsm_status = received; });
+    "~/state_machine/state", 10, [&fsm_status](Status const & received) { fsm_status = received; });
   auto const robot_subscription = node_->create_subscription<Status>(
     "~/robot/state", 10, [&robot_status](Status const & received) { robot_status = received; });
   sml_ros2::enable_inspection(machine_, *node_);
@@ -115,11 +116,11 @@ TEST_F(IntrospectionTest, KeepsTheMachinesOfOneNodeApartByName)
   EXPECT_EQ(node_->count_services("~/robot/describe"), 1U);
 }
 
-TEST_F(IntrospectionTest, PublishesHowTheActiveStatesWereEntered)
+TEST_F(InspectionTest, PublishesHowTheActiveStatesWereEntered)
 {
   auto status = Status{};
   auto const subscription = node_->create_subscription<Status>(
-    "~/state", 10, [&status](Status const & received) { status = received; });
+    "~/state_machine/state", 10, [&status](Status const & received) { status = received; });
   sml_ros2::enable_inspection(machine_, *node_);
   machine_.start();
 
@@ -133,14 +134,14 @@ TEST_F(IntrospectionTest, PublishesHowTheActiveStatesWereEntered)
   EXPECT_GT(rclcpp::Time{status.entries[0].since}.nanoseconds(), 0);
 }
 
-TEST_F(IntrospectionTest, ShowsTheDiagramToLateJoiners)
+TEST_F(InspectionTest, ShowsTheDiagramToLateJoiners)
 {
   using Diagram = sml_ros2_interfaces::msg::StateMachineDiagram;
   sml_ros2::enable_inspection(machine_, *node_);
   auto diagram = Diagram{};
 
   auto const subscription = node_->create_subscription<Diagram>(
-    "~/diagram", rclcpp::QoS{1}.transient_local(),
+    "~/state_machine/diagram", rclcpp::QoS{1}.transient_local(),
     [&diagram](Diagram const & message) { diagram = message; });
   spin_until([&diagram] { return !diagram.machine.empty(); });
 
@@ -155,10 +156,10 @@ TEST_F(IntrospectionTest, ShowsTheDiagramToLateJoiners)
   EXPECT_EQ(diagram.transitions[0].event, "Go");
 }
 
-TEST_F(IntrospectionTest, DescribeServiceReturnsTheRequestedFormatOrElseMermaid)
+TEST_F(InspectionTest, DescribeServiceReturnsTheRequestedFormatOrElseMermaid)
 {
   sml_ros2::enable_inspection(machine_, *node_);
-  auto const client = node_->create_client<Describe>("~/describe");
+  auto const client = node_->create_client<Describe>("~/state_machine/describe");
   ASSERT_TRUE(client->wait_for_service(5s));
   auto const describe = [&](std::uint8_t format) {
     auto future = client->async_send_request(

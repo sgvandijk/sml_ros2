@@ -51,7 +51,7 @@ TEST_F(PatrolDemoTest, ChargesOnTheWayWhenTheRouteIsTooLongForTheBattery)
     start<PatrolNode>("patrol", rclcpp::NodeOptions{}.parameter_overrides({charger}));
   auto visited = std::vector<std::string>{};
   auto const states = test_node_->create_subscription<Status>(
-    "/patrol/state", 10,
+    "/patrol/state_machine/state", 10,
     [&visited](Status const & status) { visited.push_back(status.active_states.at(0)); });
   auto const client = rclcpp_action::create_client<FollowWaypoints>(test_node_, "patrol");
   spin_until([&client] { return client->action_server_is_ready(); });

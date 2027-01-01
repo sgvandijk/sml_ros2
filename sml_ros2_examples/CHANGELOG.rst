@@ -2,6 +2,11 @@
 Changelog for package sml_ros2_examples
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Follow the new default topics of ``enable_inspection``
+* Contributors: Sander van Dijk
+
 0.2.0 (2026-12-25)
 ------------------
 * Show the diagrams in the README in Mermaid
