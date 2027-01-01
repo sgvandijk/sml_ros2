@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef SML_ROS2__DUMP_HPP_
-#define SML_ROS2__DUMP_HPP_
+#ifndef SML_ROS2__DIAGRAM_HPP_
+#define SML_ROS2__DIAGRAM_HPP_
 
 #include <algorithm>
 #include <cctype>
@@ -451,4 +451,4 @@ inline std::string to_mermaid(Diagram const & diagram)
 }
 }  // namespace sml_ros2
 
-#endif  // SML_ROS2__DUMP_HPP_
+#endif  // SML_ROS2__DIAGRAM_HPP_

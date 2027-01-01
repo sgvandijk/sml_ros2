@@ -19,7 +19,7 @@
 
 #include "boost/sml.hpp"
 #include "sml_ros2/call.hpp"
-#include "sml_ros2/dump.hpp"
+#include "sml_ros2/diagram.hpp"
 
 namespace
 {

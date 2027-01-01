@@ -23,7 +23,7 @@
 #include "rclcpp/create_publisher.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp/qos.hpp"
-#include "sml_ros2/dump.hpp"
+#include "sml_ros2/diagram.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/diagram_state.hpp"
 #include "sml_ros2_interfaces/msg/diagram_transition.hpp"

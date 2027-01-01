@@ -23,7 +23,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "ros_fixture.hpp"
-#include "sml_ros2/dump.hpp"
+#include "sml_ros2/diagram.hpp"
 #include "sml_ros2/inspection.hpp"
 #include "sml_ros2/machine.hpp"
 #include "sml_ros2_interfaces/msg/state_machine_diagram.hpp"

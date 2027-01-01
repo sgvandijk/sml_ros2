@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "rclcpp/time.hpp"
-#include "sml_ros2/dump.hpp"
+#include "sml_ros2/diagram.hpp"
 
 namespace sml_ros2
 {

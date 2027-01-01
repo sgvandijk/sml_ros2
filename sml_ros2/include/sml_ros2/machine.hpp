@@ -40,7 +40,7 @@
 #include "rclcpp/timer.hpp"
 #include "sml_ros2/detail/sml_types.hpp"
 #include "sml_ros2/detail/timers.hpp"
-#include "sml_ros2/dump.hpp"
+#include "sml_ros2/diagram.hpp"
 #include "sml_ros2/events.hpp"
 #include "sml_ros2/logger.hpp"
 #include "sml_ros2/state_entry.hpp"
