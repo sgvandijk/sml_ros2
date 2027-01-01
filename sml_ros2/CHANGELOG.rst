@@ -6,6 +6,7 @@ Forthcoming
 -----------
 * Run timers and timeouts on a steady clock unless the node uses simulated time
 * Send feedback published while a goal is being accepted, instead of dropping it
+* Fix a node that froze when its machine reacted to a rejected goal by sending another one
 * Let calls and goals wait for their server, with ``set_server_timeout``
 * Add ``ActionTrigger::request_cancel``, which reports how the goal ended
 * Publish on ``~/state_machine/state`` and ``~/state_machine/diagram`` by default, and serve ``~/state_machine/describe``. These were ``~/state``, ``~/diagram`` and ``~/describe``, which clashed with topics of nodes themselves.

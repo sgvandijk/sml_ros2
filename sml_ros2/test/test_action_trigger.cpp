@@ -137,6 +137,23 @@ TEST_F(ActionTriggerTest, ReportsARejectedGoal)
   EXPECT_EQ(event.reason, sml_ros2::ActionFailureReason::Rejected);
 }
 
+TEST_F(ActionTriggerTest, CanSendAnotherGoalAsSoonAsOneIsRejected)
+{
+  serve(false);
+  auto trigger = sml_ros2::ActionTrigger<Fibonacci>{machine_, *node_, "fibonacci"};
+  wait_until_ready(trigger);
+  machine_.react = [this, &trigger](std::any const &) {
+    if (machine_.events.size() == 1) {
+      trigger.send(goal(4));
+    }
+  };
+
+  trigger.send(goal(3));
+  spin_until([this] { return machine_.events.size() == 2; });
+
+  EXPECT_EQ(machine_.events.size(), 2U);
+}
+
 TEST_F(ActionTriggerTest, ReportsAnAbortedGoalWithItsResult)
 {
   serve();
@@ -412,16 +429,13 @@ TEST_F(ActionTriggerTest, SendsWhatTheBuilderMapsOutcomesAndFeedbackTo)
   wait_until_ready(trigger);
   trigger.send(goal(3));
   spin_until([this] { return goals_.size() == 1; });
+  // The client drops feedback for a goal whose acceptance it has not processed
+  // yet
+  spin_for(50ms);
 
-  // Until it arrives: the client drops feedback for a goal whose acceptance it
-  // has not processed yet
-  auto feedback = std::make_shared<Fibonacci::Feedback>();
-  feedback->sequence = {0, 1};
-  spin_until([this, &feedback] {
-    goals_[0]->publish_feedback(feedback);
-    executor_.spin_some(5ms);
-    return !machine_.events.empty();
-  });
+  goals_[0]->publish_feedback(
+    std::make_shared<Fibonacci::Feedback>(Fibonacci::Feedback{}.set__sequence({0, 1})));
+  spin_until([this] { return !machine_.events.empty(); });
   goals_[0]->succeed(result({0, 1, 1}));
   spin_until([this] { return machine_.events.size() == 2; });
 

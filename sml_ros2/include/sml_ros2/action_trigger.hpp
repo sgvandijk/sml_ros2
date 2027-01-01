@@ -30,6 +30,7 @@
 #include "rclcpp_action/client.hpp"
 #include "rclcpp_action/create_client.hpp"
 #include "rclcpp_action/exceptions.hpp"
+#include "sml_ros2/detail/handover.hpp"
 #include "sml_ros2/detail/server_wait.hpp"
 #include "sml_ros2/detail/timers.hpp"
 #include "sml_ros2/events.hpp"
@@ -276,22 +277,18 @@ private:
       auto const weak = this->weak_from_this();
       auto options = typename Client::SendGoalOptions{};
       options.goal_response_callback = [weak, id](typename GoalHandle::SharedPtr handle) {
-        if (auto const self = weak.lock()) {
-          self->accept(id, std::move(handle));
-        }
+        hand_over(weak, [id, handle = std::move(handle)](Core & core) { core.accept(id, handle); });
       };
       if (on_feedback) {
         options.feedback_callback =
           [weak, id](typename GoalHandle::SharedPtr, std::shared_ptr<Feedback const> feedback) {
-            if (auto const self = weak.lock()) {
-              self->forward_feedback(id, *feedback);
-            }
+            hand_over(weak, [id, feedback = std::move(feedback)](Core & core) {
+              core.forward_feedback(id, *feedback);
+            });
           };
       }
       options.result_callback = [weak, id](typename GoalHandle::WrappedResult const & result) {
-        if (auto const self = weak.lock()) {
-          self->finish(id, result);
-        }
+        hand_over(weak, [id, result](Core & core) { core.finish(id, result); });
       };
       client->async_send_goal(goal, options);
       watch = timers.every_steady(std::chrono::seconds{1}, [weak, id] {
@@ -299,6 +296,27 @@ private:
           self->check_server(id);
         }
       });
+    }
+
+    // The client calls its callbacks while it holds locks that sending a goal
+    // takes too. A machine that reacts with a new goal, such as after a
+    // rejection, would freeze if it ran inside them.
+    static void hand_over(std::weak_ptr<Core> const & weak, std::function<void(Core &)> fn)
+    {
+      if (auto const self = weak.lock()) {
+        self->handover.pass(
+          self->timers,
+          [weak, fn = std::move(fn)] {
+            if (auto const core = weak.lock()) {
+              fn(*core);
+            }
+          },
+          [weak] {
+            if (auto const core = weak.lock()) {
+              core->handover.run();
+            }
+          });
+      }
     }
 
     void cancel()
@@ -493,6 +511,8 @@ private:
     std::function<void(ActionFailed<Action> const &)> on_failure;
     std::function<void(Feedback const &)> on_feedback;
     std::function<void(std::function<void()>)> when_running;
+
+    detail::Handover handover;
 
     std::mutex mutex;
     std::chrono::duration<double> server_timeout{0};
