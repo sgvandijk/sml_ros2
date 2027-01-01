@@ -49,21 +49,21 @@ struct Paused
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   virtual void enable_autonomy(bool enabled) = 0;
 };
 
 // Actions
 struct EnableAutonomy
 {
-  void operator()(Ports & ports) const { ports.enable_autonomy(true); }
+  void operator()(Outputs & outputs) const { outputs.enable_autonomy(true); }
 };
 struct DisableAutonomy
 {
-  void operator()(Ports & ports) const { ports.enable_autonomy(false); }
+  void operator()(Outputs & outputs) const { outputs.enable_autonomy(false); }
 };
 
 struct DriveMode

@@ -24,7 +24,7 @@ namespace
 using boost::sml::state;
 using namespace drive_mode;  // NOLINT(build/namespaces)
 
-class FakePorts : public drive_mode::Ports
+class FakeOutputs : public drive_mode::Outputs
 {
 public:
   void enable_autonomy(bool enabled) override { autonomy.push_back(enabled); }
@@ -35,14 +35,14 @@ public:
 class DriveModeTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
-  boost::sml::sm<drive_mode::DriveMode> sm_{static_cast<drive_mode::Ports &>(ports_)};
+  FakeOutputs outputs_;
+  boost::sml::sm<drive_mode::DriveMode> sm_{static_cast<drive_mode::Outputs &>(outputs_)};
 };
 
 TEST_F(DriveModeTest, StartsInManualWithAutonomyDisabled)
 {
   EXPECT_TRUE(sm_.is(state<Manual>));
-  EXPECT_EQ(ports_.autonomy, (std::vector<bool>{false}));
+  EXPECT_EQ(outputs_.autonomy, (std::vector<bool>{false}));
 }
 
 TEST_F(DriveModeTest, EngagingEnablesAutonomy)
@@ -50,7 +50,7 @@ TEST_F(DriveModeTest, EngagingEnablesAutonomy)
   sm_.process_event(Engage{});
 
   EXPECT_TRUE(sm_.is(state<Autonomous>));
-  EXPECT_TRUE(ports_.autonomy.back());
+  EXPECT_TRUE(outputs_.autonomy.back());
 }
 
 TEST_F(DriveModeTest, PausingDisablesAutonomyUntilResumed)
@@ -58,12 +58,12 @@ TEST_F(DriveModeTest, PausingDisablesAutonomyUntilResumed)
   sm_.process_event(Engage{});
 
   sm_.process_event(Pause{});
-  auto const while_paused = ports_.autonomy.back();
+  auto const while_paused = outputs_.autonomy.back();
   sm_.process_event(Resume{});
 
   EXPECT_FALSE(while_paused);
   EXPECT_TRUE(sm_.is(state<Autonomous>));
-  EXPECT_TRUE(ports_.autonomy.back());
+  EXPECT_TRUE(outputs_.autonomy.back());
 }
 
 TEST_F(DriveModeTest, DisengagingFromPausedReturnsToManual)
@@ -74,7 +74,7 @@ TEST_F(DriveModeTest, DisengagingFromPausedReturnsToManual)
   sm_.process_event(Disengage{});
 
   EXPECT_TRUE(sm_.is(state<Manual>));
-  EXPECT_FALSE(ports_.autonomy.back());
+  EXPECT_FALSE(outputs_.autonomy.back());
 }
 
 TEST_F(DriveModeTest, RejectsResumeInManual)

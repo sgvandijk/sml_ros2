@@ -29,7 +29,7 @@ using sml_ros2::expect_transitions;
 using sml_ros2::step;
 using namespace patrol;  // NOLINT(build/namespaces)
 
-class FakePorts : public Ports
+class FakeOutputs : public Outputs
 {
 public:
   void navigate_to_waypoint(std::size_t index) override
@@ -52,17 +52,17 @@ public:
 class PatrolTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
+  FakeOutputs outputs_;
   Route route_;
   Levels levels_{0.2, 0.95};
-  boost::sml::sm<Patrol> sm_{static_cast<Ports &>(ports_), route_, levels_};
+  boost::sml::sm<Patrol> sm_{static_cast<Outputs &>(outputs_), route_, levels_};
 };
 
 TEST_F(PatrolTest, DrivesToTheFirstWaypointWhenAPatrolStarts)
 {
   expect_transitions(sm_, step(PatrolRequested{3}, state<Driving>));
 
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"waypoint 0"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"waypoint 0"}));
 }
 
 TEST_F(PatrolTest, DrivesToEachWaypointInTurn)
@@ -72,7 +72,7 @@ TEST_F(PatrolTest, DrivesToEachWaypointInTurn)
   expect_transitions(
     sm_, step(NavigationSucceeded{}, state<Driving>), step(NavigationSucceeded{}, state<Driving>));
 
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"waypoint 0", "waypoint 1", "waypoint 2"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"waypoint 0", "waypoint 1", "waypoint 2"}));
 }
 
 TEST_F(PatrolTest, FinishesAtTheLastWaypoint)
@@ -82,7 +82,7 @@ TEST_F(PatrolTest, FinishesAtTheLastWaypoint)
   expect_transitions(
     sm_, step(NavigationSucceeded{}, state<Driving>), step(NavigationSucceeded{}, state<Idle>));
 
-  EXPECT_EQ(ports_.calls.back(), "done");
+  EXPECT_EQ(outputs_.calls.back(), "done");
 }
 
 TEST_F(PatrolTest, IgnoresTheBatteryUntilItRunsLow)
@@ -106,7 +106,7 @@ TEST_F(PatrolTest, ChargesWhenLowAndThenCarriesOnToTheSameWaypoint)
     step(BatteryReading{0.5}, state<Charging>), step(BatteryReading{0.97}, state<Driving>));
 
   EXPECT_EQ(
-    ports_.calls,
+    outputs_.calls,
     (std::vector<std::string>{"waypoint 0", "charger", "enable charger", "waypoint 0"}));
 }
 
@@ -116,7 +116,7 @@ TEST_F(PatrolTest, StopsNavigatingWhenCanceled)
 
   expect_transitions(sm_, step(PatrolCanceled{}, state<Idle>));
 
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"waypoint 0", "stop", "canceled"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"waypoint 0", "stop", "canceled"}));
 }
 
 TEST_F(PatrolTest, FailsWhenNavigationFails)
@@ -126,7 +126,7 @@ TEST_F(PatrolTest, FailsWhenNavigationFails)
 
   expect_transitions(sm_, step(NavigationFailed{}, state<Idle>));
 
-  EXPECT_EQ(ports_.calls.back(), "failed navigation");
+  EXPECT_EQ(outputs_.calls.back(), "failed navigation");
 }
 
 TEST_F(PatrolTest, FailsWhenTheChargerFails)
@@ -137,7 +137,7 @@ TEST_F(PatrolTest, FailsWhenTheChargerFails)
 
   expect_transitions(sm_, step(ChargerFailed{}, state<Idle>));
 
-  EXPECT_EQ(ports_.calls.back(), "failed charging");
+  EXPECT_EQ(outputs_.calls.back(), "failed charging");
 }
 
 TEST_F(PatrolTest, FailsWhenChargingTakesTooLong)
@@ -148,7 +148,7 @@ TEST_F(PatrolTest, FailsWhenChargingTakesTooLong)
 
   expect_transitions(sm_, step(ChargingTimedOut{}, state<Idle>));
 
-  EXPECT_EQ(ports_.calls.back(), "failed charging");
+  EXPECT_EQ(outputs_.calls.back(), "failed charging");
 }
 
 TEST_F(PatrolTest, StartsANewPatrolAtItsFirstWaypointAfterCancelingOnTheWayToTheCharger)
@@ -159,7 +159,7 @@ TEST_F(PatrolTest, StartsANewPatrolAtItsFirstWaypointAfterCancelingOnTheWayToThe
 
   expect_transitions(sm_, step(PatrolRequested{2}, state<Driving>));
 
-  EXPECT_EQ(ports_.calls.back(), "waypoint 0");
+  EXPECT_EQ(outputs_.calls.back(), "waypoint 0");
   EXPECT_EQ(route_.current, 0U);
 }
 }  // namespace

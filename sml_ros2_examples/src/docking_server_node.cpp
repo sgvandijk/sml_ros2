@@ -39,8 +39,8 @@ DockRobot::Result result(bool success, std::uint16_t error_code = DockRobot::Res
 
 // Offers the `dock_robot` action, listens to `charging`, drives the approach
 // controller through `dock_approach/enable`, and implements the machine's
-// ports.
-class DockingServerNode : public rclcpp::Node, public docking::Ports
+// outputs.
+class DockingServerNode : public rclcpp::Node, public docking::Outputs
 {
 public:
   DockingServerNode()
@@ -69,7 +69,7 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~DockingServerNode() override { machine_.close(); }
 
   void approach_dock(bool active) override
@@ -97,7 +97,7 @@ private:
 
   rclcpp::Publisher<Bool>::SharedPtr approach_publisher_;
   rclcpp::Time docking_since_;
-  sml_ros2::Machine<docking::Dock, docking::Ports> machine_{*this, *this};
+  sml_ros2::Machine<docking::Dock, docking::Outputs> machine_{*this, *this};
   sml_ros2::ActionServer<DockRobot> server_;
 };
 }  // namespace

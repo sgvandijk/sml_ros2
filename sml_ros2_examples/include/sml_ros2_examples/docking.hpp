@@ -52,10 +52,10 @@ struct Docked
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   // Runs or stops the controller that drives the robot onto the dock
   virtual void approach_dock(bool active) = 0;
   // Each ends the docking request
@@ -67,23 +67,23 @@ public:
 // Actions
 struct StartApproach
 {
-  void operator()(Ports & ports) const { ports.approach_dock(true); }
+  void operator()(Outputs & outputs) const { outputs.approach_dock(true); }
 };
 struct StopApproach
 {
-  void operator()(Ports & ports) const { ports.approach_dock(false); }
+  void operator()(Outputs & outputs) const { outputs.approach_dock(false); }
 };
 struct ReportDocked
 {
-  void operator()(Ports & ports) const { ports.report_docked(); }
+  void operator()(Outputs & outputs) const { outputs.report_docked(); }
 };
 struct ReportTimedOut
 {
-  void operator()(Ports & ports) const { ports.report_timed_out(); }
+  void operator()(Outputs & outputs) const { outputs.report_timed_out(); }
 };
 struct ReportCanceled
 {
-  void operator()(Ports & ports) const { ports.report_canceled(); }
+  void operator()(Outputs & outputs) const { outputs.report_canceled(); }
 };
 
 struct Dock

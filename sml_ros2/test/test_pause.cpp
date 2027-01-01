@@ -51,10 +51,10 @@ struct Failed
 {
 };
 
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   virtual void ask() = 0;
   virtual void count() = 0;
 };
@@ -70,9 +70,9 @@ struct Fsm
     using boost::sml::state;
     // clang-format off
     return boost::sml::make_transition_table(
-      *state<Asking> + on_entry<_> / [](Ports & ports) { ports.ask(); },
+      *state<Asking> + on_entry<_> / [](Outputs & outputs) { outputs.ask(); },
       state<Asking> + event<sml_ros2::ServiceResponse<Trigger>> = state<Counting>,
-      state<Counting> + on_entry<_> / [](Ports & ports) { ports.count(); },
+      state<Counting> + on_entry<_> / [](Outputs & outputs) { outputs.count(); },
       state<Counting> + event<sml_ros2::ActionSucceeded<Fibonacci>> = state<Done>,
       state<Counting> + event<sml_ros2::ActionFailed<Fibonacci>> = state<Failed>
     );
@@ -80,7 +80,7 @@ struct Fsm
   }
 };
 
-class Caller : public rclcpp_lifecycle::LifecycleNode, public Ports
+class Caller : public rclcpp_lifecycle::LifecycleNode, public Outputs
 {
 public:
   Caller() : LifecycleNode{"caller"} {}
@@ -89,7 +89,7 @@ public:
   void ask() override { ask_.call(Trigger::Request{}); }
   void count() override { count_.send(Fibonacci::Goal{}); }
 
-  sml_ros2::Machine<Fsm, Ports> machine_{*this, *this};
+  sml_ros2::Machine<Fsm, Outputs> machine_{*this, *this};
   sml_ros2::ServiceTrigger<Trigger> ask_{machine_, *this, "ask"};
   sml_ros2::ActionTrigger<Fibonacci> count_{machine_, *this, "count"};
 };
@@ -114,7 +114,7 @@ protected:
   sml_ros2::FakeService<Trigger> answerer_{*node_, "ask"};
   sml_ros2::FakeActionServer<Fibonacci> counter_{*node_, "count"};
   std::shared_ptr<Caller> caller_ = std::make_shared<Caller>();
-  sml_ros2::Machine<Fsm, Ports> & machine_ = caller_->machine_;
+  sml_ros2::Machine<Fsm, Outputs> & machine_ = caller_->machine_;
 };
 
 TEST_F(PauseTest, HandlesAResponseFromDuringThePauseOnceStartedAgain)

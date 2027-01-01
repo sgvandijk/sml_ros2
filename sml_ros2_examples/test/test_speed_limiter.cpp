@@ -22,13 +22,13 @@
 #include "sml_ros2_examples/speed_limiter.hpp"
 
 // The machine is tested without ROS: a plain SML state machine, with a fake
-// for the ports.
+// for the outputs.
 
 namespace
 {
 using namespace speed_limiter;  // NOLINT(build/namespaces)
 
-class FakePorts : public speed_limiter::Ports
+class FakeOutputs : public speed_limiter::Outputs
 {
 public:
   void limit_speed(double max_speed) override { limits.push_back(max_speed); }
@@ -39,16 +39,16 @@ public:
 class SpeedLimiterTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
+  FakeOutputs outputs_;
   speed_limiter::Context context_{2.0, 0.5, 1.5, 0.3};
   boost::sml::sm<speed_limiter::SpeedLimiter> sm_{
-    static_cast<speed_limiter::Ports &>(ports_), context_};
+    static_cast<speed_limiter::Outputs &>(outputs_), context_};
 };
 
 TEST_F(SpeedLimiterTest, StartsAtCruiseSpeed)
 {
   EXPECT_TRUE(sm_.is(boost::sml::state<Clear>));
-  EXPECT_EQ(ports_.limits, (std::vector<double>{1.5}));
+  EXPECT_EQ(outputs_.limits, (std::vector<double>{1.5}));
 }
 
 TEST_F(SpeedLimiterTest, SlowsDownWhenAnObstacleIsNear)
@@ -56,7 +56,7 @@ TEST_F(SpeedLimiterTest, SlowsDownWhenAnObstacleIsNear)
   sm_.process_event(ObstacleNear{});
 
   EXPECT_TRUE(sm_.is(boost::sml::state<Slow>));
-  EXPECT_EQ(ports_.limits.back(), 0.3);
+  EXPECT_EQ(outputs_.limits.back(), 0.3);
 }
 
 TEST_F(SpeedLimiterTest, StopsWhenAnObstacleIsClose)
@@ -66,7 +66,7 @@ TEST_F(SpeedLimiterTest, StopsWhenAnObstacleIsClose)
   sm_.process_event(ObstacleClose{});
 
   EXPECT_TRUE(sm_.is(boost::sml::state<Stopped>));
-  EXPECT_EQ(ports_.limits.back(), 0.0);
+  EXPECT_EQ(outputs_.limits.back(), 0.0);
 }
 
 TEST_F(SpeedLimiterTest, ResumesCruisingOnceThePathIsClear)
@@ -76,7 +76,7 @@ TEST_F(SpeedLimiterTest, ResumesCruisingOnceThePathIsClear)
   sm_.process_event(PathClear{});
 
   EXPECT_TRUE(sm_.is(boost::sml::state<Clear>));
-  EXPECT_EQ(ports_.limits.back(), 1.5);
+  EXPECT_EQ(outputs_.limits.back(), 1.5);
 }
 
 TEST_F(SpeedLimiterTest, RepeatedReadingsInTheSameZoneDoNotRepublish)
@@ -85,7 +85,7 @@ TEST_F(SpeedLimiterTest, RepeatedReadingsInTheSameZoneDoNotRepublish)
 
   sm_.process_event(ObstacleNear{});
 
-  EXPECT_EQ(ports_.limits, (std::vector<double>{1.5, 0.3}));
+  EXPECT_EQ(outputs_.limits, (std::vector<double>{1.5, 0.3}));
 }
 
 TEST(Classify, MapsRangesToZones)

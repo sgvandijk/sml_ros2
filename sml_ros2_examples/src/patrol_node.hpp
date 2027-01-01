@@ -41,8 +41,8 @@ namespace patrol
 {
 // Offers the `patrol` action, drives through Nav2's `navigate_to_pose`
 // action, listens to `battery_state`, switches the charger on through
-// `charger/enable`, and implements the machine's ports.
-class PatrolNode : public rclcpp::Node, public Ports
+// `charger/enable`, and implements the machine's outputs.
+class PatrolNode : public rclcpp::Node, public Outputs
 {
 public:
   using FollowWaypoints = nav2_msgs::action::FollowWaypoints;
@@ -88,7 +88,7 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~PatrolNode() override { machine_.close(); }
 
   void navigate_to_waypoint(std::size_t index) override
@@ -160,7 +160,7 @@ private:
   PoseStamped charger_pose_;
   std::chrono::duration<double> charger_timeout_;
   std::vector<PoseStamped> waypoints_;
-  sml_ros2::Machine<Patrol, Ports, Route, Levels> machine_{*this, *this, route_, levels_};
+  sml_ros2::Machine<Patrol, Outputs, Route, Levels> machine_{*this, *this, route_, levels_};
   sml_ros2::ActionServer<FollowWaypoints> server_;
   sml_ros2::ActionTrigger<NavigateToPose> navigate_;
   sml_ros2::ServiceTrigger<SetBool> charger_;

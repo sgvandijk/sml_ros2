@@ -237,7 +237,7 @@ public:
   // one do nothing.
   //
   // The destructor closes the machine too, but by then the node's members
-  // declared after it are gone. A node whose ports use such members, like
+  // declared after it are gone. A node whose outputs use such members, like
   // triggers, calls this first thing in its destructor, so that no action
   // runs on a half-destroyed node.
   void close()

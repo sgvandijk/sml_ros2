@@ -60,10 +60,10 @@ enum class Costmap
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   // To the latest goal. The outcome comes back later as NavigationSucceeded
   // or NavigationFailed.
   virtual void navigate() = 0;
@@ -100,16 +100,16 @@ struct UseRetry
 };
 struct Navigate
 {
-  void operator()(Ports & ports) const { ports.navigate(); }
+  void operator()(Outputs & outputs) const { outputs.navigate(); }
 };
 struct ClearCostmap
 {
   Costmap costmap;
-  void operator()(Ports & ports) const { ports.clear_costmap(costmap); }
+  void operator()(Outputs & outputs) const { outputs.clear_costmap(costmap); }
 };
 struct GiveUp
 {
-  void operator()(Ports & ports) const { ports.give_up(); }
+  void operator()(Outputs & outputs) const { outputs.give_up(); }
 };
 
 struct RecoveryWithStructs
@@ -152,10 +152,14 @@ struct RecoveryWithLambdas
     // actions
     auto const reset_retries = [](Retries & retries) { retries.used = 0; };
     auto const use_retry = [](Retries & retries) { ++retries.used; };
-    auto const navigate = [](Ports & ports) { ports.navigate(); };
-    auto const clear_local_costmap = [](Ports & ports) { ports.clear_costmap(Costmap::Local); };
-    auto const clear_global_costmap = [](Ports & ports) { ports.clear_costmap(Costmap::Global); };
-    auto const give_up = [](Ports & ports) { ports.give_up(); };
+    auto const navigate = [](Outputs & outputs) { outputs.navigate(); };
+    auto const clear_local_costmap = [](Outputs & outputs) {
+      outputs.clear_costmap(Costmap::Local);
+    };
+    auto const clear_global_costmap = [](Outputs & outputs) {
+      outputs.clear_costmap(Costmap::Global);
+    };
+    auto const give_up = [](Outputs & outputs) { outputs.give_up(); };
 
     // clang-format off
     return make_transition_table(

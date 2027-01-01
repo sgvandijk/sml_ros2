@@ -29,15 +29,15 @@ enum class Gear
   Reverse
 };
 
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   virtual void honk() = 0;
   virtual void drive(Gear gear) = 0;
 };
 
-class RecordingPorts : public Ports
+class RecordingOutputs : public Outputs
 {
 public:
   void honk() override { calls.push_back("honk"); }
@@ -77,8 +77,8 @@ struct Fsm
     // clang-format off
     return make_transition_table(
       *state<Idle> + event<Go> [call<&Battery::is_ok>]
-        / (call<&Ports::honk>, call<&Ports::drive, Gear::First>) = state<Driving>,
-      state<Idle> + event<Go> [!call<&Battery::is_ok>] / call<&Ports::honk>
+        / (call<&Outputs::honk>, call<&Outputs::drive, Gear::First>) = state<Driving>,
+      state<Idle> + event<Go> [!call<&Battery::is_ok>] / call<&Outputs::honk>
     );
     // clang-format on
   }
@@ -88,9 +88,9 @@ class CallTest : public ::testing::Test
 {
 protected:
   Battery battery_;
-  RecordingPorts recorder_;
-  Ports & ports_ = recorder_;
-  boost::sml::sm<Fsm> sm_{battery_, ports_};
+  RecordingOutputs recorder_;
+  Outputs & outputs_ = recorder_;
+  boost::sml::sm<Fsm> sm_{battery_, outputs_};
 };
 
 TEST_F(CallTest, CallsMethodsWithTheGivenArgumentsAsActions)
@@ -117,7 +117,7 @@ TEST_F(CallTest, ChangesTheMachinesOwnDependencyNotACopy)
   EXPECT_FALSE(battery_.ok);
 }
 
-TEST(CallName, ShowsArgumentsAndTheClassOfAnythingButPortsInDiagrams)
+TEST(CallName, ShowsArgumentsAndTheClassUnlessItIsAnInterfaceInDiagrams)
 {
   EXPECT_EQ(
     sml_ros2::to_plantuml(sml_ros2::diagram<Fsm>()),

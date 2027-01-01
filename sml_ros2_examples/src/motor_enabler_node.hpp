@@ -28,8 +28,8 @@
 namespace motor_enabler
 {
 // Calls the motor driver's `motor_driver/enable` service and implements the
-// machine's ports.
-class MotorEnablerNode : public rclcpp::Node, public Ports
+// machine's outputs.
+class MotorEnablerNode : public rclcpp::Node, public Outputs
 {
 public:
   using SetBool = std_srvs::srv::SetBool;
@@ -56,7 +56,7 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~MotorEnablerNode() override { machine_.close(); }
 
   void request_enable() override
@@ -66,7 +66,7 @@ public:
 
 private:
   std::chrono::duration<double> call_timeout_;
-  sml_ros2::Machine<MotorEnabler, Ports> machine_{*this, *this};
+  sml_ros2::Machine<MotorEnabler, Outputs> machine_{*this, *this};
   sml_ros2::ServiceTrigger<SetBool> enable_;
 };
 }  // namespace motor_enabler

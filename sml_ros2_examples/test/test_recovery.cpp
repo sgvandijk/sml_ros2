@@ -31,7 +31,7 @@ using sml_ros2::expect_transitions;
 using sml_ros2::step;
 using namespace recovery;  // NOLINT(build/namespaces)
 
-class FakePorts : public Ports
+class FakeOutputs : public Outputs
 {
 public:
   void navigate() override { calls.push_back("navigate"); }
@@ -48,9 +48,9 @@ template <class Table>
 class RecoveryTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
+  FakeOutputs outputs_;
   Retries retries_{2};
-  boost::sml::sm<Table> sm_{static_cast<Ports &>(ports_), retries_};
+  boost::sml::sm<Table> sm_{static_cast<Outputs &>(outputs_), retries_};
 };
 
 struct TableName
@@ -69,7 +69,7 @@ TYPED_TEST(RecoveryTest, NavigatesToANewGoal)
 {
   expect_transitions(this->sm_, step(GoalReceived{}, state<Navigating>));
 
-  EXPECT_EQ(this->ports_.calls, (std::vector<std::string>{"navigate"}));
+  EXPECT_EQ(this->outputs_.calls, (std::vector<std::string>{"navigate"}));
 }
 
 TYPED_TEST(RecoveryTest, IsIdleOnceTheGoalIsReached)
@@ -84,7 +84,8 @@ TYPED_TEST(RecoveryTest, ClearsTheLocalCostmapAndTriesAgainAfterTheFirstFailure)
     this->sm_, step(GoalReceived{}, state<Navigating>), step(NavigationFailed{}, state<Recovering>),
     step(CostmapCleared{}, state<Navigating>));
 
-  EXPECT_EQ(this->ports_.calls, (std::vector<std::string>{"navigate", "clear local", "navigate"}));
+  EXPECT_EQ(
+    this->outputs_.calls, (std::vector<std::string>{"navigate", "clear local", "navigate"}));
 }
 
 TYPED_TEST(RecoveryTest, ClearsTheGlobalCostmapAfterLaterFailures)
@@ -93,7 +94,7 @@ TYPED_TEST(RecoveryTest, ClearsTheGlobalCostmapAfterLaterFailures)
     this->sm_, step(GoalReceived{}, state<Navigating>), step(NavigationFailed{}, state<Recovering>),
     step(CostmapCleared{}, state<Navigating>), step(NavigationFailed{}, state<Recovering>));
 
-  EXPECT_EQ(this->ports_.calls.back(), "clear global");
+  EXPECT_EQ(this->outputs_.calls.back(), "clear global");
 }
 
 TYPED_TEST(RecoveryTest, GivesUpOnceTheRetriesAreUsedUp)
@@ -103,7 +104,7 @@ TYPED_TEST(RecoveryTest, GivesUpOnceTheRetriesAreUsedUp)
     step(CostmapCleared{}, state<Navigating>), step(NavigationFailed{}, state<Recovering>),
     step(CostmapCleared{}, state<Navigating>), step(NavigationFailed{}, state<Idle>));
 
-  EXPECT_EQ(this->ports_.calls.back(), "give up");
+  EXPECT_EQ(this->outputs_.calls.back(), "give up");
 }
 
 TYPED_TEST(RecoveryTest, GivesANewGoalAllRetriesAgain)
@@ -116,7 +117,7 @@ TYPED_TEST(RecoveryTest, GivesANewGoalAllRetriesAgain)
     this->sm_, step(GoalReceived{}, state<Navigating>),
     step(NavigationFailed{}, state<Recovering>));
 
-  EXPECT_EQ(this->ports_.calls.back(), "clear local");
+  EXPECT_EQ(this->outputs_.calls.back(), "clear local");
 }
 
 TYPED_TEST(RecoveryTest, NavigatesToANewGoalAtOnceWhileRecovering)
@@ -126,7 +127,7 @@ TYPED_TEST(RecoveryTest, NavigatesToANewGoalAtOnceWhileRecovering)
 
   expect_transitions(this->sm_, step(GoalReceived{}, state<Navigating>));
 
-  EXPECT_EQ(this->ports_.calls.back(), "navigate");
+  EXPECT_EQ(this->outputs_.calls.back(), "navigate");
 }
 
 TYPED_TEST(RecoveryTest, GivesUpAtOnceWithoutRetries)
@@ -136,6 +137,6 @@ TYPED_TEST(RecoveryTest, GivesUpAtOnceWithoutRetries)
   expect_transitions(
     this->sm_, step(GoalReceived{}, state<Navigating>), step(NavigationFailed{}, state<Idle>));
 
-  EXPECT_EQ(this->ports_.calls.back(), "give up");
+  EXPECT_EQ(this->outputs_.calls.back(), "give up");
 }
 }  // namespace

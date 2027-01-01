@@ -82,7 +82,7 @@ protected:
   boost::sml::sm<Fsm> sm_{log_};
 };
 
-// A port call in an inner state's exit action, such as cancelling a goal,
+// An output call in an inner state's exit action, such as cancelling a goal,
 // must not be skipped when an outer transition leaves the composite state
 TEST_F(SmlAssumptionsTest, LeavingACompositeStateRunsTheExitActionOfItsActiveInnerState)
 {

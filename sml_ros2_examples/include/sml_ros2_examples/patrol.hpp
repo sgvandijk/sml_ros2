@@ -72,10 +72,10 @@ enum class Failure
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   // The outcome of each comes back later as NavigationSucceeded or
   // NavigationFailed
   virtual void navigate_to_waypoint(std::size_t index) = 0;
@@ -123,28 +123,28 @@ struct IsFull
   }
 };
 
-// Actions that do more than call a port
+// Actions that do more than call an output
 struct StartRoute
 {
-  void operator()(PatrolRequested const & request, Route & route, Ports & ports) const
+  void operator()(PatrolRequested const & request, Route & route, Outputs & outputs) const
   {
     route = Route{request.waypoints, 0};
-    ports.navigate_to_waypoint(route.current);
+    outputs.navigate_to_waypoint(route.current);
   }
 };
 struct NextWaypoint
 {
-  void operator()(Route & route, Ports & ports) const
+  void operator()(Route & route, Outputs & outputs) const
   {
     ++route.current;
-    ports.navigate_to_waypoint(route.current);
+    outputs.navigate_to_waypoint(route.current);
   }
 };
 struct ResumeRoute
 {
-  void operator()(Route const & route, Ports & ports) const
+  void operator()(Route const & route, Outputs & outputs) const
   {
-    ports.navigate_to_waypoint(route.current);
+    outputs.navigate_to_waypoint(route.current);
   }
 };
 
@@ -162,10 +162,10 @@ struct OnPatrol
     return make_transition_table(
       *state<Driving> + event<NavigationSucceeded> [MoreWaypoints{}] / NextWaypoint{},
       state<Driving> + event<BatteryReading> [IsLow{}]
-        / call<&Ports::navigate_to_charger> = state<ToCharger>,
+        / call<&Outputs::navigate_to_charger> = state<ToCharger>,
 
       state<ToCharger> + event<NavigationSucceeded>
-        / call<&Ports::enable_charger> = state<Charging>,
+        / call<&Outputs::enable_charger> = state<Charging>,
 
       state<Charging> + event<BatteryReading> [IsFull{}] / ResumeRoute{} = state<Driving>
     );
@@ -185,15 +185,15 @@ struct Patrol
       *state<Idle> + event<PatrolRequested> / StartRoute{} = state<OnPatrol>,
 
       state<OnPatrol> + event<NavigationSucceeded> [!MoreWaypoints{}]
-        / call<&Ports::report_done> = state<Idle>,
+        / call<&Outputs::report_done> = state<Idle>,
       state<OnPatrol> + event<PatrolCanceled>
-        / (call<&Ports::stop_navigating>, call<&Ports::report_canceled>) = state<Idle>,
+        / (call<&Outputs::stop_navigating>, call<&Outputs::report_canceled>) = state<Idle>,
       state<OnPatrol> + event<NavigationFailed>
-        / call<&Ports::report_failed, Failure::Navigation> = state<Idle>,
+        / call<&Outputs::report_failed, Failure::Navigation> = state<Idle>,
       state<OnPatrol> + event<ChargerFailed>
-        / call<&Ports::report_failed, Failure::Charging> = state<Idle>,
+        / call<&Outputs::report_failed, Failure::Charging> = state<Idle>,
       state<OnPatrol> + event<ChargingTimedOut>
-        / call<&Ports::report_failed, Failure::Charging> = state<Idle>
+        / call<&Outputs::report_failed, Failure::Charging> = state<Idle>
     );
     // clang-format on
   }

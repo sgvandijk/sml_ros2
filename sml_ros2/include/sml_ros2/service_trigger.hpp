@@ -77,7 +77,7 @@ struct ServiceEvents
   OnFailed map_failure;
 };
 
-// A service client whose every outcome becomes an event. Port
+// A service client whose every outcome becomes an event. Output
 // implementations call it from table actions; the machine learns how the
 // call went from the event that follows. Failures are also logged as
 // warnings.

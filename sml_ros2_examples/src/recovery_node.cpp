@@ -39,7 +39,7 @@ auto clear_events()
 
 // Takes goals on `~/goal`, sends them to Nav2's `navigate_to_pose` action,
 // and clears Nav2's costmaps between tries.
-class RecoveryNode : public rclcpp::Node, public Ports
+class RecoveryNode : public rclcpp::Node, public Outputs
 {
 public:
   using NavigateToPose = nav2_msgs::action::NavigateToPose;
@@ -67,7 +67,7 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~RecoveryNode() override { machine_.close(); }
 
   void navigate() override { navigate_.send(NavigateToPose::Goal{}.set__pose(goal_)); }
@@ -87,7 +87,7 @@ private:
   Retries retries_;
   std::chrono::duration<double> clear_timeout_;
   PoseStamped goal_;
-  sml_ros2::Machine<RecoveryWithStructs, Ports, Retries> machine_{*this, *this, retries_};
+  sml_ros2::Machine<RecoveryWithStructs, Outputs, Retries> machine_{*this, *this, retries_};
   sml_ros2::ActionTrigger<NavigateToPose> navigate_;
   sml_ros2::ServiceTrigger<ClearEntireCostmap> clear_local_;
   sml_ros2::ServiceTrigger<ClearEntireCostmap> clear_global_;

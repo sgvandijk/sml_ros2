@@ -76,9 +76,9 @@ struct Closed {};
 struct Open {};
 
 // What the state machine can make the node do
-struct Ports
+struct Outputs
 {
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   virtual void move_door(bool open) = 0;
 };
 
@@ -93,15 +93,15 @@ struct Door
 
     // clang-format off
     return boost::sml::make_transition_table(
-      *state<Closed> + event<ButtonPressed> / call<&Ports::move_door, true>  = state<Open>,
-       state<Open>   + event<ButtonPressed> / call<&Ports::move_door, false> = state<Closed>,
-       state<Open>   + event<AutoClose>     / call<&Ports::move_door, false> = state<Closed>
+      *state<Closed> + event<ButtonPressed> / call<&Outputs::move_door, true>  = state<Open>,
+       state<Open>   + event<ButtonPressed> / call<&Outputs::move_door, false> = state<Closed>,
+       state<Open>   + event<AutoClose>     / call<&Outputs::move_door, false> = state<Closed>
     );
     // clang-format on
   }
 };
 
-class DoorNode : public rclcpp::Node, public Ports
+class DoorNode : public rclcpp::Node, public Outputs
 {
 public:
   DoorNode() : Node{"door"}
@@ -122,7 +122,7 @@ public:
 private:
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr motor_ =
     create_publisher<std_msgs::msg::Bool>("door_open", 10);
-  sml_ros2::Machine<Door, Ports> machine_{*this, *this};
+  sml_ros2::Machine<Door, Outputs> machine_{*this, *this};
 };
 
 int main(int argc, char ** argv)
@@ -541,17 +541,17 @@ constructor. Boost.SML injects those in the right places based on
 their types. A typical use case looks like:
 
 ```c++
-class StopAndGoNode : public rclcpp::Node, public Ports
+class StopAndGoNode : public rclcpp::Node, public Outputs
 {
   // ...
 
 private:
   Context context_;
-  sml_ros2::Machine<StopAndGo, Ports, Context> machine_{*this, *this, context_};
+  sml_ros2::Machine<StopAndGo, Outputs, Context> machine_{*this, *this, context_};
 };
 ```
 
-Here, `Ports` is an interface with methods for actions to call to
+Here, `Outputs` is an interface with methods for actions to call to
 generate outputs (see below), and `Context` is a type that can be used
 to provide additional information to actions and guards, as seen
 earlier. Declare such dependencies before the machine, so they exist
@@ -604,12 +604,14 @@ of a mapper:
 bind_subscription<Empty>(machine_, *this, "go", 10, PathClear{});
 ```
 
-### Outputs: ports and triggers
+### Outputs and triggers
 
 Define an interface for the state machine to provide outputs or any
-other type of side effect; also named 'Ports'. A typical pattern is
-for your node to implement those ports, to for instance publish
-messages or call external services and actions.
+other type of side effect. This README calls it `Outputs`, but any name
+works. A typical pattern is for your node to implement it, to for
+instance publish messages or call external services and actions. This
+is known as the [ports and adapters
+pattern](https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)).
 
 This package provides `ServiceTrigger<Srv>` and
 `ActionTrigger<Action>` helpers for when the results of service or
@@ -637,7 +639,7 @@ ActionTrigger<DockRobot> dock_{
       return DockingFailed{};
     })};
 
-// The port method
+// The output method
 void dock() override { dock_.send(goal, 60s); }
 ```
 
@@ -657,10 +659,10 @@ void dock() override { dock_.send(goal, 60s); }
   dropped. A replaced goal, and one past its deadline, is canceled on
   the server. `cancel()` stops the current one without an event.
 - An unavailable server is reported through the executor, never from
-  inside the port call, so an action in the transition table never
+  inside the output call, so an action in the transition table never
   re-enters the machine.
 
-Most actions do nothing but call a port. Use `call` to name the port's
+Most actions do nothing but call an output. Use `call` to name its
 method in the transition table directly, instead of writing a lambda or
 struct for each:
 
@@ -668,13 +670,13 @@ struct for each:
 using sml_ros2::call;
 
 state<Navigating> + event<Failed> [call<&Retries::left>]
-  / call<&Ports::clear_costmap, Costmap::Local> = state<Recovering>,
+  / call<&Outputs::clear_costmap, Costmap::Local> = state<Recovering>,
 ```
 
 It works for the methods of every dependency, as an action and as a
 guard. Arguments follow the method, and must be known at compile
 time. Diagrams and logs show them too: `clear_costmap(Local)`. Methods
-of a class that is not named `Ports` show the class as well, such as
+of a class that is not abstract show the class as well, such as
 `Retries::left`.
 
 Write a lambda or struct for an action or guard that does more, or
@@ -685,7 +687,7 @@ that uses the event's data.
 `ActionServer<A>` offers an action whose goals become
 `GoalReceived<A>{goal}` events, and whose cancel requests become
 `CancelRequested<A>` events. Each is accepted only if its event causes
-a transition. Port methods report progress with `publish_feedback`,
+a transition. Output methods report progress with `publish_feedback`,
 and end the goal with `succeed`, `abort` or `canceled`. It handles one
 goal at a time.
 

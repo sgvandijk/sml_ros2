@@ -54,10 +54,10 @@ struct Charging
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   // The outcome comes back later as DockingSucceeded or DockingFailed
   virtual void dock() = 0;
 };
@@ -83,7 +83,7 @@ inline std::variant<BatteryLow, BatteryNormal, BatteryFull> classify(
 // Actions
 struct SendToDock
 {
-  void operator()(Ports & ports) const { ports.dock(); }
+  void operator()(Outputs & outputs) const { outputs.dock(); }
 };
 
 struct BatteryManager

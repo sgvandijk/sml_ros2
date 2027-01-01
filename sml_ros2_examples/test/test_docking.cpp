@@ -25,7 +25,7 @@ namespace
 using boost::sml::state;
 using namespace docking;  // NOLINT(build/namespaces)
 
-class FakePorts : public docking::Ports
+class FakeOutputs : public docking::Outputs
 {
 public:
   void approach_dock(bool active) override { calls.push_back(active ? "approach" : "stop"); }
@@ -39,8 +39,8 @@ public:
 class DockingTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
-  boost::sml::sm<docking::Dock> sm_{static_cast<docking::Ports &>(ports_)};
+  FakeOutputs outputs_;
+  boost::sml::sm<docking::Dock> sm_{static_cast<docking::Outputs &>(outputs_)};
 };
 
 TEST_F(DockingTest, ApproachesTheDockWhenRequested)
@@ -48,7 +48,7 @@ TEST_F(DockingTest, ApproachesTheDockWhenRequested)
   sm_.process_event(DockRequested{});
 
   EXPECT_TRUE(sm_.is(state<Docking>));
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"approach"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"approach"}));
 }
 
 TEST_F(DockingTest, ReportsDockedOnceChargingStarts)
@@ -58,7 +58,7 @@ TEST_F(DockingTest, ReportsDockedOnceChargingStarts)
   sm_.process_event(ChargingStarted{});
 
   EXPECT_TRUE(sm_.is(state<Docked>));
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"approach", "stop", "docked"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"approach", "stop", "docked"}));
 }
 
 TEST_F(DockingTest, GivesUpWhenChargingDoesNotStartInTime)
@@ -68,7 +68,7 @@ TEST_F(DockingTest, GivesUpWhenChargingDoesNotStartInTime)
   sm_.process_event(DockingTimedOut{});
 
   EXPECT_TRUE(sm_.is(state<Undocked>));
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"approach", "stop", "timed out"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"approach", "stop", "timed out"}));
 }
 
 TEST_F(DockingTest, StopsWhenCanceled)
@@ -78,7 +78,7 @@ TEST_F(DockingTest, StopsWhenCanceled)
   sm_.process_event(CancelDocking{});
 
   EXPECT_TRUE(sm_.is(state<Undocked>));
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"approach", "stop", "canceled"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"approach", "stop", "canceled"}));
 }
 
 TEST_F(DockingTest, ReportsDockedAtOnceWhenAlreadyDocked)
@@ -89,7 +89,7 @@ TEST_F(DockingTest, ReportsDockedAtOnceWhenAlreadyDocked)
 
   EXPECT_TRUE(accepted);
   EXPECT_TRUE(sm_.is(state<Docked>));
-  EXPECT_EQ(ports_.calls, (std::vector<std::string>{"docked"}));
+  EXPECT_EQ(outputs_.calls, (std::vector<std::string>{"docked"}));
 }
 
 TEST_F(DockingTest, RejectsCancelWhenNotDocking)

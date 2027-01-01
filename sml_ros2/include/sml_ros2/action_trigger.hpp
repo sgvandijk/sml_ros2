@@ -98,7 +98,7 @@ struct ActionEvents
   OnFeedback map_feedback;
 };
 
-// An action client whose every outcome becomes an event. Port
+// An action client whose every outcome becomes an event. Output
 // implementations call it from table actions; the machine learns how the
 // goal went from the events that follow. Failures are also logged as
 // warnings.

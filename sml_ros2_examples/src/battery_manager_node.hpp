@@ -30,8 +30,8 @@
 namespace battery_manager
 {
 // Listens to `battery_state`, calls the `dock_robot` action, and implements
-// the machine's ports.
-class BatteryManagerNode : public rclcpp::Node, public Ports
+// the machine's outputs.
+class BatteryManagerNode : public rclcpp::Node, public Outputs
 {
 public:
   using DockRobot = nav2_msgs::action::DockRobot;
@@ -62,7 +62,7 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~BatteryManagerNode() override { machine_.close(); }
 
   void dock() override
@@ -77,7 +77,7 @@ private:
   Context context_;
   std::string dock_id_;
   std::chrono::duration<double> docking_deadline_;
-  sml_ros2::Machine<BatteryManager, Ports> machine_{*this, *this};
+  sml_ros2::Machine<BatteryManager, Outputs> machine_{*this, *this};
   sml_ros2::ActionTrigger<DockRobot> dock_;
 };
 }  // namespace battery_manager

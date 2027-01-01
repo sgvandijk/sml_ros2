@@ -8,6 +8,7 @@ Forthcoming
 * Send feedback published while a goal is being accepted, instead of dropping it
 * Publish on ``~/state_machine/state`` and ``~/state_machine/diagram`` by default, and serve ``~/state_machine/describe``. These were ``~/state``, ``~/diagram`` and ``~/describe``, which clashed with topics of nodes themselves.
 * Rename ``introspection.hpp`` to ``inspection.hpp`` and ``dump.hpp`` to ``diagram.hpp``
+* Leave the class name out of diagrams for methods of any abstract class, not only of one named ``Ports``
 * Contributors: Sander van Dijk
 
 0.2.0 (2026-12-25)

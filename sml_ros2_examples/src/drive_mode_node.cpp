@@ -30,8 +30,8 @@ using std_srvs::srv::Trigger;
 
 // Offers ~/engage, ~/pause, ~/resume and ~/disengage, publishes whether
 // autonomy may drive on `autonomy_enabled`, and implements the machine's
-// ports.
-class DriveModeNode : public rclcpp::Node, public drive_mode::Ports
+// outputs.
+class DriveModeNode : public rclcpp::Node, public drive_mode::Outputs
 {
 public:
   DriveModeNode()
@@ -47,7 +47,7 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~DriveModeNode() override { machine_.close(); }
 
   void enable_autonomy(bool enabled) override
@@ -67,7 +67,7 @@ private:
   }
 
   rclcpp::Publisher<Bool>::SharedPtr autonomy_publisher_;
-  sml_ros2::Machine<drive_mode::DriveMode, drive_mode::Ports> machine_{*this, *this};
+  sml_ros2::Machine<drive_mode::DriveMode, drive_mode::Outputs> machine_{*this, *this};
 };
 }  // namespace
 

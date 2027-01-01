@@ -83,7 +83,7 @@ struct ActionServerEvents
   OnCancel map_cancel;
 };
 
-// Offers an action whose goals and cancel requests become events. Port
+// Offers an action whose goals and cancel requests become events. Output
 // implementations report progress and end the goal through it.
 //
 // One goal at a time: a goal is accepted when no other goal is active and its

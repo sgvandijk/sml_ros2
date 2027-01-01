@@ -24,7 +24,7 @@ namespace
 using boost::sml::state;
 using namespace battery_manager;  // NOLINT(build/namespaces)
 
-class FakePorts : public battery_manager::Ports
+class FakeOutputs : public battery_manager::Outputs
 {
 public:
   void dock() override { ++dock_requests; }
@@ -35,9 +35,9 @@ public:
 class BatteryManagerTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
+  FakeOutputs outputs_;
   boost::sml::sm<battery_manager::BatteryManager> sm_{
-    static_cast<battery_manager::Ports &>(ports_)};
+    static_cast<battery_manager::Outputs &>(outputs_)};
 };
 
 TEST_F(BatteryManagerTest, DocksWhenTheBatteryRunsLow)
@@ -45,7 +45,7 @@ TEST_F(BatteryManagerTest, DocksWhenTheBatteryRunsLow)
   sm_.process_event(BatteryLow{});
 
   EXPECT_TRUE(sm_.is(state<Docking>));
-  EXPECT_EQ(ports_.dock_requests, 1);
+  EXPECT_EQ(outputs_.dock_requests, 1);
 }
 
 TEST_F(BatteryManagerTest, ChargesOnceDocked)
@@ -76,7 +76,7 @@ TEST_F(BatteryManagerTest, KeepsWorkingAndRetriesOnTheNextLowReadingWhenDockingF
   sm_.process_event(BatteryLow{});
 
   EXPECT_TRUE(working);
-  EXPECT_EQ(ports_.dock_requests, 2);
+  EXPECT_EQ(outputs_.dock_requests, 2);
 }
 
 TEST_F(BatteryManagerTest, IgnoresNormalReadingsWhileDocking)
@@ -86,7 +86,7 @@ TEST_F(BatteryManagerTest, IgnoresNormalReadingsWhileDocking)
   auto const handled = sm_.process_event(BatteryNormal{});
 
   EXPECT_FALSE(handled);
-  EXPECT_EQ(ports_.dock_requests, 1);
+  EXPECT_EQ(outputs_.dock_requests, 1);
 }
 
 TEST(Classify, MapsChargeToLevels)

@@ -20,7 +20,7 @@
 #include "boost/sml.hpp"
 
 // Limits a robot's speed by how close the nearest obstacle ahead is. The
-// machine knows nothing about ROS: it reacts to events and acts through Ports,
+// machine knows nothing about ROS: it reacts to events and acts through Outputs,
 // so it can be tested on its own.
 
 namespace speed_limiter
@@ -48,10 +48,10 @@ struct Stopped
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   virtual void limit_speed(double max_speed) = 0;
 };
 
@@ -82,15 +82,21 @@ inline std::variant<PathClear, ObstacleNear, ObstacleClose> classify(
 // Actions
 struct LimitToCruiseSpeed
 {
-  void operator()(Ports & ports, Context const & ctx) const { ports.limit_speed(ctx.cruise_speed); }
+  void operator()(Outputs & outputs, Context const & ctx) const
+  {
+    outputs.limit_speed(ctx.cruise_speed);
+  }
 };
 struct LimitToSlowSpeed
 {
-  void operator()(Ports & ports, Context const & ctx) const { ports.limit_speed(ctx.slow_speed); }
+  void operator()(Outputs & outputs, Context const & ctx) const
+  {
+    outputs.limit_speed(ctx.slow_speed);
+  }
 };
 struct Stop
 {
-  void operator()(Ports & ports) const { ports.limit_speed(0.0); }
+  void operator()(Outputs & outputs) const { outputs.limit_speed(0.0); }
 };
 
 struct SpeedLimiter

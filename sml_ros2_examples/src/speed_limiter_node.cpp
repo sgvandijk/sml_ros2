@@ -28,8 +28,8 @@ using sensor_msgs::msg::Range;
 using std_msgs::msg::Float64;
 
 // Subscribes to `range`, publishes the allowed speed on `max_speed`, and
-// implements the machine's ports.
-class SpeedLimiterNode : public rclcpp::Node, public speed_limiter::Ports
+// implements the machine's outputs.
+class SpeedLimiterNode : public rclcpp::Node, public speed_limiter::Outputs
 {
 public:
   SpeedLimiterNode()
@@ -53,10 +53,10 @@ public:
     machine_.start();
   }
 
-  // Before the members that the ports use are destroyed
+  // Before the members that the outputs use are destroyed
   ~SpeedLimiterNode() override { machine_.close(); }
 
-  // Port implementation that can be triggered by an event
+  // Output implementation that can be triggered by an event
   void limit_speed(double max_speed) override
   {
     max_speed_publisher_->publish(Float64{}.set__data(max_speed));
@@ -65,7 +65,7 @@ public:
 private:
   speed_limiter::Context context_;
   rclcpp::Publisher<Float64>::SharedPtr max_speed_publisher_;
-  sml_ros2::Machine<speed_limiter::SpeedLimiter, speed_limiter::Ports, speed_limiter::Context>
+  sml_ros2::Machine<speed_limiter::SpeedLimiter, speed_limiter::Outputs, speed_limiter::Context>
     machine_{*this, *this, context_};
 };
 }  // namespace

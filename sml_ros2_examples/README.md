@@ -4,7 +4,7 @@ Seven small robot nodes, each built on sml_ros2 and each showing a different par
 example has the same layout:
 
 - a state machine header in `include/sml_ros2_examples/`, plain C++ without ROS;
-- a node in `src/` that wires it to ROS and implements its ports;
+- a node in `src/` that wires it to ROS and implements its outputs;
 - tests in `test/` for the table, and for three of the nodes also for the wiring.
 
 Every node publishes its state on `~/state_machine/state` and returns its diagram from
@@ -112,7 +112,7 @@ Enabling --> Failed : EnableFailed
 Failed --> Enabling : Retry
 ```
 
-- **Service trigger.** The port `request_enable` calls `motor_driver/enable` through a
+- **Service trigger.** The output `request_enable` calls `motor_driver/enable` through a
   `ServiceTrigger`, with a timeout.
 - **Mapping outcomes.** A response becomes `MotorsEnabled` or `EnableFailed`, depending on its
   `success` field. A missing driver or a call that times out also becomes `EnableFailed`, so the
@@ -151,7 +151,7 @@ Docked --> Undocked : ChargingStopped
 
 - **Action server.** Goals and cancel requests on `dock_robot` become `DockRequested` and
   `CancelDocking`. The table accepts a cancel only while docking.
-- **Ending goals from ports.** `report_docked`, `report_timed_out` and `report_canceled` end the
+- **Ending goals from outputs.** `report_docked`, `report_timed_out` and `report_canceled` end the
   goal as succeeded, aborted with `FAILED_TO_CHARGE`, or canceled.
 - **Internal transition.** `Docked + DockRequested / report_docked` answers a request while
   already docked, without leaving the state.
@@ -184,7 +184,7 @@ Docking --> Working : DockingFailed
 Charging --> Working : BatteryFull
 ```
 
-- **Action trigger.** The port `dock` sends a `DockRobot` goal with a deadline. Success becomes
+- **Action trigger.** The output `dock` sends a `DockRobot` goal with a deadline. Success becomes
   `DockingSucceeded`; any failure becomes `DockingFailed`, logged with its reason.
 - **Feedback.** A mapper that returns nothing logs the docking time from the feedback, without
   sending an event.
@@ -276,7 +276,7 @@ Recovering --> Navigating : GoalReceived / (action, action)
   | Diagrams | show the name, such as `RetriesLeft` | show `guard` and `action` |
   | Debug logs | show the name | show the compiler's name for the lambda |
   | Settings | `ClearCostmap{Costmap::Local}`; the diagram shows only `ClearCostmap` | one lambda per setting |
-  | Testing one on its own | call it with a fake `Ports` | only through the machine |
+  | Testing one on its own | call it with a fake `Outputs` | only through the machine |
   | Reuse in other tables | yes | no |
   | Where the code is | apart from the table, and longer | next to the table |
 
@@ -337,8 +337,8 @@ OnPatrol --> Idle : ChargingTimedOut / report_failed(Charging)
   number of waypoints, which `StartRoute` stores in the `Route`.
 - **The same event, two meanings.** `NavigationSucceeded` moves on to the next waypoint in
   `Driving`, but means "at the charger" in `ToCharger`.
-- **Ports called from the table.** Actions that only call a port use `call`, such as
-  `call<&Ports::report_failed, Failure::Charging>`. The diagram shows the method and its arguments.
+- **Outputs called from the table.** Actions that only call an output use `call`, such as
+  `call<&Outputs::report_failed, Failure::Charging>`. The diagram shows the method and its arguments.
 - **Mapping a service response.** `charger/enable` answers with a `success` field. Only a refusal,
   or a call that fails, becomes `ChargerFailed`; the mapper returns an empty `std::optional`
   otherwise.

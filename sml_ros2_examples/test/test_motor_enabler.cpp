@@ -22,7 +22,7 @@ namespace
 using boost::sml::state;
 using namespace motor_enabler;  // NOLINT(build/namespaces)
 
-class FakePorts : public motor_enabler::Ports
+class FakeOutputs : public motor_enabler::Outputs
 {
 public:
   void request_enable() override { ++requests; }
@@ -33,14 +33,14 @@ public:
 class MotorEnablerTest : public ::testing::Test
 {
 protected:
-  FakePorts ports_;
-  boost::sml::sm<motor_enabler::MotorEnabler> sm_{static_cast<motor_enabler::Ports &>(ports_)};
+  FakeOutputs outputs_;
+  boost::sml::sm<motor_enabler::MotorEnabler> sm_{static_cast<motor_enabler::Outputs &>(outputs_)};
 };
 
 TEST_F(MotorEnablerTest, RequestsEnableOnStartup)
 {
   EXPECT_TRUE(sm_.is(state<Enabling>));
-  EXPECT_EQ(ports_.requests, 1);
+  EXPECT_EQ(outputs_.requests, 1);
 }
 
 TEST_F(MotorEnablerTest, IsReadyOnceTheMotorsAreEnabled)
@@ -53,13 +53,13 @@ TEST_F(MotorEnablerTest, IsReadyOnceTheMotorsAreEnabled)
 TEST_F(MotorEnablerTest, RequestsAgainOnRetryAfterAFailure)
 {
   sm_.process_event(EnableFailed{});
-  auto const requests_after_failure = ports_.requests;
+  auto const requests_after_failure = outputs_.requests;
 
   sm_.process_event(Retry{});
 
   EXPECT_EQ(requests_after_failure, 1);
   EXPECT_TRUE(sm_.is(state<Enabling>));
-  EXPECT_EQ(ports_.requests, 2);
+  EXPECT_EQ(outputs_.requests, 2);
 }
 
 TEST_F(MotorEnablerTest, IgnoresALateFailureOnceReady)

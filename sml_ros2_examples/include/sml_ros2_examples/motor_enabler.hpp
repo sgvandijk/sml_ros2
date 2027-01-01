@@ -46,10 +46,10 @@ struct Failed
 };
 
 // Everything the machine does to the outside world
-class Ports
+class Outputs
 {
 public:
-  virtual ~Ports() = default;
+  virtual ~Outputs() = default;
   // The outcome comes back later as MotorsEnabled or EnableFailed
   virtual void request_enable() = 0;
 };
@@ -57,7 +57,7 @@ public:
 // Actions
 struct RequestEnable
 {
-  void operator()(Ports & ports) const { ports.request_enable(); }
+  void operator()(Outputs & outputs) const { outputs.request_enable(); }
 };
 
 struct MotorEnabler
